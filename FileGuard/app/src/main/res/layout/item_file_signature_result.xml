@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.FileGuard.Card.Elevated"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_small">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_medium">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_sig_file_name"
+                style="@style/TextAppearance.FileGuard.CardHeading"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:text="document.pdf.exe" />
+
+            <TextView
+                android:id="@+id/tv_sig_status_badge"
+                style="@style/TextAppearance.FileGuard.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_status_chip"
+                android:paddingHorizontal="@dimen/spacing_small"
+                android:paddingVertical="@dimen/spacing_xxs"
+                android:text="MATCH"
+                android:textColor="@color/accent_primary" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_sig_detected_format"
+            style="@style/TextAppearance.FileGuard.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xxs"
+            android:text="Detected: PNG Image (Magic: 89 50 4E 47)" />
+
+        <TextView
+            android:id="@+id/tv_sig_details"
+            style="@style/TextAppearance.FileGuard.Supporting"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xxs"
+            android:text="Binary header matches declared extension." />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

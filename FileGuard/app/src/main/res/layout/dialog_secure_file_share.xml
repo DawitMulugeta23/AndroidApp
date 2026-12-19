@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_large">
+
+    <TextView
+        style="@style/TextAppearance.FileGuard.ScreenTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Secure File Sharing Options" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_share_standard"
+        style="@style/Widget.FileGuard.Button.Primary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_medium"
+        android:text="Standard Secure URI Share" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_share_cleaned"
+        style="@style/Widget.FileGuard.Button.Outlined"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_small"
+        android:text="Share Metadata-Cleaned Image" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_share_encrypted"
+        style="@style/Widget.FileGuard.Button.Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_small"
+        android:text="Password-Protected AES-256-GCM Share" />
+
+</LinearLayout>
