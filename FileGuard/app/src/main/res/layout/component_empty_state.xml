@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="@dimen/spacing_xxlarge">
+
+    <ImageView
+        android:id="@+id/iv_empty_icon"
+        android:layout_width="@dimen/icon_banner"
+        android:layout_height="@dimen/icon_banner"
+        android:src="@drawable/ic_vault"
+        app:tint="@color/text_muted"
+        android:contentDescription="Empty state icon" />
+
+    <TextView
+        android:id="@+id/tv_empty_title"
+        style="@style/TextAppearance.FileGuard.CardHeading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_normal"
+        android:text="No Items Found"
+        android:textColor="@color/text_secondary" />
+
+    <TextView
+        android:id="@+id/tv_empty_subtitle"
+        style="@style/TextAppearance.FileGuard.Supporting"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_xs"
+        android:gravity="center"
+        android:text="Add items or perform a scan to see records here."
+        android:textColor="@color/text_muted" />
+
+</LinearLayout>

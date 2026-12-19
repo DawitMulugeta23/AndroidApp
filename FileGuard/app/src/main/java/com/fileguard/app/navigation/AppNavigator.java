@@ -1,0 +1,101 @@
+package com.fileguard.app.navigation;
+
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+
+import com.fileguard.app.fragments.BaseFragment;
+import com.fileguard.app.fragments.DuplicateDetectionFragment;
+import com.fileguard.app.fragments.FavoritesFragment;
+import com.fileguard.app.fragments.FileBrowserFragment;
+import com.fileguard.app.fragments.FileEncryptionFragment;
+import com.fileguard.app.fragments.HomeFragment;
+import com.fileguard.app.fragments.IntegrityCheckerFragment;
+import com.fileguard.app.fragments.PasswordHouseFragment;
+import com.fileguard.app.fragments.PrivateVaultFragment;
+import com.fileguard.app.fragments.RecentFilesFragment;
+import com.fileguard.app.fragments.RecycleBinFragment;
+import com.fileguard.app.fragments.SecurityCenterFragment;
+import com.fileguard.app.fragments.SettingsFragment;
+import com.fileguard.app.fragments.StorageAnalyzerFragment;
+import com.fileguard.app.utils.AppLogger;
+
+/**
+ * Centralized navigation controller managing Activity-to-Fragment transactions,
+ * stack maintenance, and destination routing across FileGuard modules.
+ */
+public class AppNavigator {
+
+    private static final String TAG = "AppNavigator";
+    private final FragmentManager fragmentManager;
+    private final int containerId;
+
+    public AppNavigator(FragmentManager fragmentManager, int containerId) {
+        this.fragmentManager = fragmentManager;
+        this.containerId = containerId;
+    }
+
+    public void navigateTo(NavigationDestination destination) {
+        if (fragmentManager == null || destination == null) return;
+
+        String tag = destination.name();
+        Fragment fragment = createFragmentForDestination(destination);
+
+        AppLogger.d(TAG, "Navigating to destination: " + tag);
+
+        boolean isTopLevel = isTopLevelDestination(destination);
+
+        if (isTopLevel) {
+            // Clear backstack for top level switches
+            fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+            fragmentManager.beginTransaction()
+                    .replace(containerId, fragment, tag)
+                    .commit();
+        } else {
+            fragmentManager.beginTransaction()
+                    .replace(containerId, fragment, tag)
+                    .addToBackStack(tag)
+                    .commit();
+        }
+    }
+
+    private boolean isTopLevelDestination(NavigationDestination destination) {
+        return destination == NavigationDestination.HOME ||
+               destination == NavigationDestination.FILES ||
+               destination == NavigationDestination.DUPLICATES ||
+               destination == NavigationDestination.PASSWORD_HOUSE ||
+               destination == NavigationDestination.SECURITY;
+    }
+
+    private BaseFragment createFragmentForDestination(NavigationDestination destination) {
+        switch (destination) {
+            case HOME:
+                return new HomeFragment();
+            case FILES:
+                return new FileBrowserFragment();
+            case DUPLICATES:
+                return new DuplicateDetectionFragment();
+            case PASSWORD_HOUSE:
+                return new PasswordHouseFragment();
+            case SECURITY:
+                return new SecurityCenterFragment();
+            case STORAGE_ANALYZER:
+                return new StorageAnalyzerFragment();
+            case PRIVATE_VAULT:
+                return new PrivateVaultFragment();
+            case FILE_ENCRYPTION:
+                return new FileEncryptionFragment();
+            case INTEGRITY_CHECKER:
+                return new IntegrityCheckerFragment();
+            case RECYCLE_BIN:
+                return new RecycleBinFragment();
+            case FAVORITES:
+                return new FavoritesFragment();
+            case RECENT_FILES:
+                return new RecentFilesFragment();
+            case SETTINGS:
+                return new SettingsFragment();
+            default:
+                return new HomeFragment();
+        }
+    }
+}

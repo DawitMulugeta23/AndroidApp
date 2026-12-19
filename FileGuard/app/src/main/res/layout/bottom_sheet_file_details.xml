@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/surface"
+    android:padding="@dimen/spacing_xlarge">
+
+    <!-- Handle Bar -->
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="@dimen/spacing_normal"
+        android:background="@drawable/bg_status_chip" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/iv_details_icon"
+            android:layout_width="@dimen/icon_medium"
+            android:layout_height="@dimen/icon_medium"
+            android:src="@drawable/ic_files"
+            app:tint="@color/accent_primary"
+            android:contentDescription="File Details Icon" />
+
+        <TextView
+            android:id="@+id/tv_details_name"
+            style="@style/TextAppearance.FileGuard.SectionHeading"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/spacing_medium"
+            android:ellipsize="middle"
+            android:maxLines="2"
+            android:text="File Details" />
+
+    </LinearLayout>
+
+    <include
+        layout="@layout/component_divider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginVertical="@dimen/spacing_medium" />
+
+    <!-- Detailed Metadata Attributes Table -->
+    <TableLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:stretchColumns="1">
+
+        <TableRow android:paddingVertical="@dimen/spacing_xs">
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:text="Location: " />
+            <TextView
+                android:id="@+id/tv_meta_location"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:ellipsize="start"
+                android:singleLine="true"
+                android:text="Content URI" />
+        </TableRow>
+
+        <TableRow android:paddingVertical="@dimen/spacing_xs">
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:text="File Size: " />
+            <TextView
+                android:id="@+id/tv_meta_size"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:text="0 KB" />
+        </TableRow>
+
+        <TableRow android:paddingVertical="@dimen/spacing_xs">
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:text="MIME Type: " />
+            <TextView
+                android:id="@+id/tv_meta_mime"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:text="application/octet-stream" />
+        </TableRow>
+
+        <TableRow android:paddingVertical="@dimen/spacing_xs">
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:text="Last Modified: " />
+            <TextView
+                android:id="@+id/tv_meta_modified"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:text="Unknown" />
+        </TableRow>
+
+        <TableRow android:paddingVertical="@dimen/spacing_xs">
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:text="Dimensions: " />
+            <TextView
+                android:id="@+id/tv_meta_dimensions"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:text="N/A" />
+        </TableRow>
+
+        <TableRow android:paddingVertical="@dimen/spacing_xs">
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:text="Authority: " />
+            <TextView
+                android:id="@+id/tv_meta_provider"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:text="MediaStore Provider" />
+        </TableRow>
+
+    </TableLayout>
+
+</LinearLayout>

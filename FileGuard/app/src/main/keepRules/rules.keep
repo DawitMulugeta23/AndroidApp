@@ -1,0 +1,10 @@
+# FileGuard ProGuard / R8 Keep Rules
+
+# Keep Database entities and contracts
+-keep class com.fileguard.app.database.** { *; }
+
+# Keep Domain models
+-keep class com.fileguard.app.models.** { *; }
+
+# Keep Security components
+-keep class com.fileguard.app.security.** { *; }

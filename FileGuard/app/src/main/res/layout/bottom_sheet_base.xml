@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/surface"
+    android:padding="@dimen/spacing_xlarge">
+
+    <!-- Bottom Sheet Drag Handle Bar -->
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="@dimen/spacing_normal"
+        android:background="@drawable/bg_status_chip" />
+
+    <TextView
+        android:id="@+id/tv_sheet_title"
+        style="@style/TextAppearance.FileGuard.SectionHeading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Options" />
+
+    <TextView
+        android:id="@+id/tv_sheet_subtitle"
+        style="@style/TextAppearance.FileGuard.Supporting"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_xs"
+        android:text="Select an action to proceed." />
+
+    <!-- Container for dynamic sheet items -->
+    <LinearLayout
+        android:id="@+id/container_sheet_items"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_normal"
+        android:orientation="vertical" />
+
+</LinearLayout>

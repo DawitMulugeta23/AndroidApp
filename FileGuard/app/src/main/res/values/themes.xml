@@ -1,0 +1,16 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base Application Theme -->
+    <style name="Base.Theme.FileGuard" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Color Palette -->
+        <item name="colorPrimary">@color/accent_primary</item>
+        <item name="colorSecondary">@color/accent_secondary</item>
+        <item name="android:colorBackground">@color/bg_primary</item>
+        <item name="colorSurface">@color/surface</item>
+
+        <!-- System Bar Colors -->
+        <item name="android:statusBarColor">@color/bg_secondary</item>
+        <item name="android:navigationBarColor">@color/bg_secondary</item>
+    </style>
+
+    <style name="Theme.FileGuard" parent="Base.Theme.FileGuard" />
+</resources>

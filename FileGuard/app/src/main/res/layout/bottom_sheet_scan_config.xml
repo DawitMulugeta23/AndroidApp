@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/surface"
+    android:padding="@dimen/spacing_xlarge">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="@dimen/spacing_normal"
+        android:background="@drawable/bg_status_chip" />
+
+    <TextView
+        style="@style/TextAppearance.FileGuard.SectionHeading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Scan Options &amp; Controls" />
+
+    <!-- Exact Scan Switch -->
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_exact_scan"
+        style="@style/TextAppearance.FileGuard.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_medium"
+        android:checked="true"
+        android:text="Exact SHA-256 Duplicate Scan" />
+
+    <!-- Similarity Scan Switch -->
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_similarity_scan"
+        style="@style/TextAppearance.FileGuard.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_small"
+        android:checked="true"
+        android:text="Similarity Scan (dHash / Levenshtein)" />
+
+    <!-- Similarity Threshold Slider -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_medium"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/TextAppearance.FileGuard.Label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Similarity Threshold" />
+
+            <TextView
+                android:id="@+id/tv_threshold_label"
+                style="@style/TextAppearance.FileGuard.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="90%"
+                android:textColor="@color/accent_primary" />
+
+        </LinearLayout>
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/slider_threshold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:value="90"
+            android:valueFrom="50"
+            android:valueTo="100"
+            app:thumbColor="@color/accent_primary"
+            app:trackColorActive="@color/accent_primary" />
+
+    </LinearLayout>
+
+    <!-- Start Scan Button -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_run_scan"
+        style="@style/Widget.FileGuard.Button.Primary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_large"
+        android:text="Start Duplicate Scan" />
+
+</LinearLayout>

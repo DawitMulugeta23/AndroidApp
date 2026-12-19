@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.FileGuard.Card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_large">
+
+        <TextView
+            android:id="@+id/tv_card_title"
+            style="@style/TextAppearance.FileGuard.CardHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Standard Card Title" />
+
+        <TextView
+            android:id="@+id/tv_card_description"
+            style="@style/TextAppearance.FileGuard.Supporting"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:text="Detailed description or content goes here." />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

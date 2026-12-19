@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.textfield.TextInputLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.FileGuard.TextInputLayout"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:hint="Search files, vault, passwords..."
+    app:startIconDrawable="@drawable/ic_search"
+    app:startIconTint="@color/text_secondary">
+
+    <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/et_search_input"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/input_height"
+        android:textColor="@color/text_primary"
+        android:imeOptions="actionSearch"
+        android:inputType="text" />
+
+</com.google.android.material.textfield.TextInputLayout>

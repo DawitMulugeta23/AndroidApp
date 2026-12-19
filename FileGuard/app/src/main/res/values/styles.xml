@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Typography Scales -->
+    <style name="TextAppearance.FileGuard.DisplayHeading" parent="TextAppearance.MaterialComponents.Headline3">
+        <item name="android:textSize">@dimen/text_display</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.ScreenTitle" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="android:textSize">@dimen/text_screen_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.SectionHeading" parent="TextAppearance.MaterialComponents.Headline6">
+        <item name="android:textSize">@dimen/text_section_heading</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.CardHeading" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textSize">@dimen/text_card_heading</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.Body" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.Supporting" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textSize">@dimen/text_supporting</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.Label" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textSize">@dimen/text_label</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.Button" parent="TextAppearance.MaterialComponents.Button">
+        <item name="android:textSize">@dimen/text_button</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.Caption" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="android:textColor">@color/text_muted</item>
+    </style>
+
+    <!-- Buttons -->
+    <style name="Widget.FileGuard.Button.Primary" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/accent_primary</item>
+        <item name="android:textColor">@color/bg_primary</item>
+        <item name="cornerRadius">@dimen/radius_button</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAppearance">@style/TextAppearance.FileGuard.Button</item>
+    </style>
+
+    <style name="Widget.FileGuard.Button.Secondary" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/surface_elevated</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="cornerRadius">@dimen/radius_button</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAppearance">@style/TextAppearance.FileGuard.Button</item>
+    </style>
+
+    <style name="Widget.FileGuard.Button.Outlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="strokeColor">@color/accent_primary</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="android:textColor">@color/accent_primary</item>
+        <item name="cornerRadius">@dimen/radius_button</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAppearance">@style/TextAppearance.FileGuard.Button</item>
+    </style>
+
+    <style name="Widget.FileGuard.Button.Text" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:textColor">@color/accent_primary</item>
+        <item name="android:minHeight">@dimen/min_touch_target</item>
+        <item name="android:textAppearance">@style/TextAppearance.FileGuard.Button</item>
+    </style>
+
+    <style name="Widget.FileGuard.Button.Destructive" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/status_error</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="cornerRadius">@dimen/radius_button</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:textAppearance">@style/TextAppearance.FileGuard.Button</item>
+    </style>
+
+    <!-- Cards -->
+    <style name="Widget.FileGuard.Card" parent="Widget.MaterialComponents.CardView">
+        <item name="cardBackgroundColor">@color/surface</item>
+        <item name="cardCornerRadius">@dimen/radius_card</item>
+        <item name="cardElevation">@dimen/card_elevation</item>
+        <item name="strokeColor">@color/divider</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Widget.FileGuard.Card.Elevated" parent="Widget.FileGuard.Card">
+        <item name="cardBackgroundColor">@color/surface_elevated</item>
+        <item name="cardElevation">@dimen/card_elevation_hover</item>
+    </style>
+
+    <style name="Widget.FileGuard.Card.Security" parent="Widget.FileGuard.Card">
+        <item name="strokeColor">@color/accent_primary</item>
+        <item name="strokeWidth">1.5dp</item>
+    </style>
+
+    <!-- Text Input Fields -->
+    <style name="Widget.FileGuard.TextInputLayout" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/radius_input</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/radius_input</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/radius_input</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/radius_input</item>
+        <item name="boxStrokeColor">@color/accent_primary</item>
+        <item name="hintTextColor">@color/text_secondary</item>
+    </style>
+
+    <!-- Toolbar -->
+    <style name="Widget.FileGuard.Toolbar" parent="Widget.MaterialComponents.Toolbar">
+        <item name="android:background">@color/bg_secondary</item>
+        <item name="titleTextAppearance">@style/TextAppearance.FileGuard.ScreenTitle</item>
+        <item name="titleTextColor">@color/text_primary</item>
+    </style>
+
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingVertical="@dimen/spacing_small">
+
+    <TextView
+        android:id="@+id/tv_section_title"
+        style="@style/TextAppearance.FileGuard.SectionHeading"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="Section Title" />
+
+    <TextView
+        android:id="@+id/btn_section_action"
+        style="@style/TextAppearance.FileGuard.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground"
+        android:padding="@dimen/spacing_xs"
+        android:text="See All"
+        android:textColor="@color/accent_primary" />
+
+</LinearLayout>

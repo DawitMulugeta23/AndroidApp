@@ -1,0 +1,100 @@
+<resources>
+    <!-- Brand Identity Strings -->
+    <string name="app_name">FileGuard</string>
+    <string name="app_tagline">Advanced File Management &amp; Security</string>
+
+    <!-- Bottom Navigation Labels -->
+    <string name="nav_home">Home</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_duplicates">Duplicates</string>
+    <string name="nav_passwords">Passwords</string>
+    <string name="nav_security">Security</string>
+
+    <!-- Dashboard Titles & Welcome -->
+    <string name="welcome_title">Welcome to FileGuard</string>
+    <string name="welcome_subtitle">Manage, protect and organize your digital files.</string>
+    <string name="status_protected">Protected</string>
+
+    <!-- Dashboard Sections -->
+    <string name="section_storage_overview">Storage Overview</string>
+    <string name="section_quick_access">Quick Access</string>
+    <string name="section_file_statistics">File Statistics</string>
+    <string name="section_recent_activity">Recent Activity</string>
+    <string name="section_security_overview">Security Overview</string>
+    <string name="section_additional_actions">Additional Tools</string>
+
+    <!-- Storage Labels -->
+    <string name="storage_device_label">Internal Device Storage</string>
+    <string name="storage_used_fmt">%1$s used of %2$s</string>
+    <string name="storage_free_fmt">%1$s free</string>
+    <string name="storage_percentage_fmt">%1$d%% Used</string>
+
+    <!-- Quick Access Titles -->
+    <string name="title_browse_files">Browse Files</string>
+    <string name="desc_browse_files">Explore local files &amp; media</string>
+
+    <string name="title_duplicate_scanner">Duplicate Scanner</string>
+    <string name="desc_duplicate_scanner">Detect redundant storage files</string>
+
+    <string name="title_password_house">Password House</string>
+    <string name="desc_password_house">Encrypted credential vault</string>
+
+    <string name="title_file_encryption">File Encryption</string>
+    <string name="desc_file_encryption">AES-256 stream protection</string>
+
+    <string name="title_private_vault">Private Vault</string>
+    <string name="desc_private_vault">Hidden encrypted files</string>
+
+    <string name="title_integrity_checker">Integrity Checker</string>
+    <string name="desc_integrity_checker">SHA-256 hash verification</string>
+
+    <!-- File Stats Labels -->
+    <string name="stat_indexed_files">Indexed Files</string>
+    <string name="stat_exact_duplicates">Exact Duplicates</string>
+    <string name="stat_similar_files">Similar Files</string>
+    <string name="stat_encrypted_files">Encrypted Files</string>
+    <string name="stat_not_available">Not Yet Indexed</string>
+
+    <!-- Additional Tools -->
+    <string name="tool_storage_analyzer">Storage Analyzer</string>
+    <string name="tool_recycle_bin">Recycle Bin</string>
+    <string name="tool_favorites">Favorites</string>
+    <string name="tool_recent_files">Recent Files</string>
+    <string name="tool_settings">Settings</string>
+
+    <!-- System & Architecture Status -->
+    <string name="status_title">Design System &amp; Architecture Status</string>
+    <string name="status_initialized">FileGuard Core Initialized</string>
+    <string name="db_status">SQLite Engine (fileguard.db v1) Active</string>
+    <string name="storage_status">Storage Access Abstraction Ready</string>
+    <string name="security_status">Keystore &amp; Biometric Security Ready</string>
+    <string name="design_system_status">FileGuard UI Design System Active</string>
+
+    <!-- UI Component Showcase Titles & Buttons -->
+    <string name="title_input_controls">Form Input Controls</string>
+    <string name="title_button_components">Button Components</string>
+    <string name="title_security_status">System Protected</string>
+    <string name="subtitle_security_status">Hardware Keystore Active • Security Verified</string>
+    <string name="label_secure">SECURE</string>
+
+    <string name="btn_primary_action">Primary Action</string>
+    <string name="btn_secondary_action">Secondary Action</string>
+    <string name="btn_outlined_action">Outlined Action</string>
+    <string name="btn_destructive_action">Delete Action</string>
+    <string name="btn_confirm">Confirm</string>
+    <string name="btn_cancel">Cancel</string>
+
+    <string name="hint_search">Search files, vault, passwords&#8230;</string>
+    <string name="hint_password">Master Password</string>
+    <string name="hint_text_input">File Name / Label</string>
+    <string name="hint_category">Select Category</string>
+
+    <string name="title_vault_card">Secure Vault</string>
+    <string name="desc_vault_card">Hardware AES-256 encrypted storage</string>
+    <string name="stat_vault_items">TOTAL VAULT ITEMS</string>
+
+    <string name="title_empty_state">No Recent Activity</string>
+    <string name="desc_empty_state">File scans, encryptions, and operations will be recorded here.</string>
+    <string name="loading_text">Loading Dashboard Data&#8230;</string>
+    <string name="module_pending_notice">This module\'s feature engine will be implemented in subsequent development stages.</string>
+</resources>

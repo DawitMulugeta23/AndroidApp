@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.FileGuard.Card.Security"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="@dimen/spacing_large"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/iv_security_icon"
+            android:layout_width="@dimen/icon_large"
+            android:layout_height="@dimen/icon_large"
+            android:src="@drawable/ic_shield"
+            app:tint="@color/accent_primary"
+            android:contentDescription="Security Status Icon" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/spacing_normal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_security_title"
+                style="@style/TextAppearance.FileGuard.CardHeading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="System Protected" />
+
+            <TextView
+                android:id="@+id/tv_security_subtitle"
+                style="@style/TextAppearance.FileGuard.Supporting"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xxs"
+                android:text="Keystore active • Vault locked" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_security_badge"
+            style="@style/TextAppearance.FileGuard.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_status_chip"
+            android:paddingHorizontal="@dimen/spacing_medium"
+            android:paddingVertical="@dimen/spacing_xs"
+            android:text="SECURE"
+            android:textColor="@color/accent_primary" />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>

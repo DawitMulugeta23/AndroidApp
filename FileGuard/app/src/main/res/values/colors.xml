@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light Theme Color Palette -->
+    <color name="bg_primary">#F5F7FB</color>
+    <color name="bg_secondary">#FFFFFF</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_elevated">#F1F5F9</color>
+
+    <color name="accent_primary">#0F9F82</color>
+    <color name="accent_secondary">#0284C7</color>
+
+    <color name="text_primary">#172033</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="text_muted">#94A3B8</color>
+
+    <color name="status_success">#16A34A</color>
+    <color name="status_warning">#D97706</color>
+    <color name="status_error">#DC2626</color>
+    <color name="divider">#E2E8F0</color>
+
+    <!-- Legacy / Compatibility Aliases -->
+    <color name="brand_primary">#0F9F82</color>
+    <color name="brand_primary_variant">#0284C7</color>
+    <color name="brand_secondary">#20C997</color>
+    <color name="brand_accent">#0284C7</color>
+    <color name="black">#000000</color>
+    <color name="white">#FFFFFF</color>
+    <color name="transparent">#00000000</color>
+</resources>

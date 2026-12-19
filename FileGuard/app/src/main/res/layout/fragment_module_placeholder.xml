@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg_primary">
+
+    <!-- Module Header Toolbar -->
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/module_toolbar"
+        style="@style/Widget.FileGuard.Toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:navigationIcon="@drawable/ic_files" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="@dimen/spacing_xxlarge">
+
+        <ImageView
+            android:id="@+id/iv_module_icon"
+            android:layout_width="@dimen/icon_banner"
+            android:layout_height="@dimen/icon_banner"
+            android:src="@drawable/ic_vault"
+            app:tint="@color/accent_primary"
+            android:contentDescription="Module Icon" />
+
+        <TextView
+            android:id="@+id/tv_module_title"
+            style="@style/TextAppearance.FileGuard.ScreenTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_normal"
+            android:text="Module Title" />
+
+        <TextView
+            android:id="@+id/tv_module_description"
+            style="@style/TextAppearance.FileGuard.Body"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_small"
+            android:gravity="center"
+            android:text="Description of module features and capabilities."
+            android:textColor="@color/text_secondary" />
+
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.FileGuard.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xxlarge">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="@dimen/spacing_large"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:layout_width="@dimen/icon_standard"
+                    android:layout_height="@dimen/icon_standard"
+                    android:src="@drawable/ic_warning"
+                    app:tint="@color/status_warning"
+                    android:contentDescription="Notice Icon" />
+
+                <TextView
+                    android:id="@+id/tv_module_notice"
+                    style="@style/TextAppearance.FileGuard.Supporting"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="@dimen/spacing_medium"
+                    android:text="@string/module_pending_notice"
+                    android:textColor="@color/text_secondary" />
+
+            </LinearLayout>
+
+        </com.google.android.material.card.MaterialCardView>
+
+    </LinearLayout>
+
+</LinearLayout>
