@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.FileGuard.Card.Elevated"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/spacing_small">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_medium">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tv_history_date"
+                style="@style/TextAppearance.FileGuard.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textStyle="bold"
+                android:text="Dec 19, 2026 14:30" />
+
+            <TextView
+                android:id="@+id/tv_history_status"
+                style="@style/TextAppearance.FileGuard.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_status_chip"
+                android:paddingHorizontal="@dimen/spacing_small"
+                android:paddingVertical="@dimen/spacing_xxs"
+                android:text="COMPLETED"
+                android:textColor="@color/accent_primary" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_history_details"
+            style="@style/TextAppearance.FileGuard.Supporting"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xxs"
+            android:text="Examined 128 files • Exact: 3 • Similar: 1" />
+
+        <TextView
+            android:id="@+id/tv_history_reclaimable"
+            style="@style/TextAppearance.FileGuard.Supporting"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xxs"
+            android:text="Reclaimable: 18.4 MB"
+            android:textColor="@color/accent_secondary" />
+
+    </LinearLayout>
+
+</com.google.android.material.card.MaterialCardView>
