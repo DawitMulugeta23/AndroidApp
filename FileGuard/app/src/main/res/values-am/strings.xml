@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand Identity Strings -->
+    <string name="app_name">ፋይልጋርድ (FileGuard)</string>
+    <string name="app_tagline">የላቀ የፋይል አስተዳደር እና ደህንነት ማእከል</string>
+
+    <!-- Bottom Navigation Labels -->
+    <string name="nav_home">ዋና ገጽ</string>
+    <string name="nav_files">ፋይሎች</string>
+    <string name="nav_duplicates">ተመሳሳይ ፋይሎች</string>
+    <string name="nav_passwords">የይለፍ ቃል ቤት</string>
+    <string name="nav_security">ደህንነት</string>
+
+    <!-- Dashboard Titles & Welcome -->
+    <string name="welcome_title">እንኳን ወደ ፋይልጋርድ በደህና መጡ</string>
+    <string name="welcome_subtitle">የእርስዎን ዲጂታል ፋይሎች ያስዳድሩ፣ ይጠብቁ እና ያደራጁ።</string>
+    <string name="status_protected">የተጠበቀ</string>
+
+    <!-- Dashboard Sections -->
+    <string name="section_storage_overview">የማህደረ ትውስታ አጠቃላይ እይታ</string>
+    <string name="section_quick_access">ፈጣን መዳረሻ</string>
+    <string name="section_file_statistics">የፋይል ስታቲስቲክስ</string>
+    <string name="section_recent_activity">የቅርብ ጊዜ እንቅስቃሴ</string>
+    <string name="section_security_overview">የደህንነት አጠቃላይ እይታ</string>
+    <string name="section_additional_actions">ተጨማሪ መሳሪያዎች</string>
+
+    <!-- Storage Labels -->
+    <string name="storage_device_label">የውስጥ ማህደረ ትውስታ</string>
+    <string name="storage_used_fmt">%1$s ከ %2$s ጥቅም ላይ ውሏል</string>
+    <string name="storage_free_fmt">%1$s ነጻ</string>
+    <string name="storage_percentage_fmt">%1$d%% ጥቅም ላይ ውሏል</string>
+
+    <!-- Quick Access Titles -->
+    <string name="title_browse_files">ፋይሎችን ይቃኙ</string>
+    <string name="desc_browse_files">የመሳሪያዎትን ፋይሎች እና ሚዲያ ይመልከቱ</string>
+
+    <string name="title_duplicate_scanner">ተመሳሳይ ፋይል ፈላጊ</string>
+    <string name="desc_duplicate_scanner">ትርፍ ተመሳሳይ ፋይሎችን ይለዩ</string>
+
+    <string name="title_password_house">የይለፍ ቃል ቤት</string>
+    <string name="desc_password_house">የተመሰጠረ የምስጢር ቃል ማስቀመጫ</string>
+
+    <string name="title_file_encryption">ፋይል ምስጠራ</string>
+    <string name="desc_file_encryption">AES-256 የፋይል ጥበቃ</string>
+
+    <string name="title_private_vault">የግል ቮልት</string>
+    <string name="desc_private_vault">የተሰወሩ የተመሰጠሩ ፋይሎች</string>
+
+    <string name="title_integrity_checker">የፋይል ታማኝነት ማረጋገጫ</string>
+    <string name="desc_integrity_checker">SHA-256 ሃሽ ማረጋገጫ</string>
+
+    <!-- File Stats Labels -->
+    <string name="stat_indexed_files">የተመዘገቡ ፋይሎች</string>
+    <string name="stat_exact_duplicates">ትክክለኛ ተመሳሳይ ፋይሎች</string>
+    <string name="stat_similar_files">ተቀራራቢ ፋይሎች</string>
+    <string name="stat_encrypted_files">የተመሰጠሩ ፋይሎች</string>
+    <string name="stat_not_available">ገና አልተመዘገበም</string>
+
+    <!-- Additional Tools -->
+    <string name="tool_storage_analyzer">የማህደረ ትውስታ ተንታኝ</string>
+    <string name="tool_recycle_bin">የቆሻሻ መጣያ</string>
+    <string name="tool_favorites">ተወዳጆች</string>
+    <string name="tool_recent_files">የቅርብ ፋይሎች</string>
+    <string name="tool_settings">ማስተካከያዎች</string>
+
+    <string name="btn_confirm">አረጋግጥ</string>
+    <string name="btn_cancel">ሰርዝ</string>
+    <string name="hint_search">ፋይሎችን እና የይለፍ ቃላትን ይፈልጉ&#8230;</string>
+</resources>
