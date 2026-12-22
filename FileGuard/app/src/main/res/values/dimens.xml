@@ -12,42 +12,44 @@
     <dimen name="spacing_huge">40dp</dimen>
     <dimen name="spacing_giant">48dp</dimen>
 
-    <!-- Screen Pappings -->
+    <!-- Screen Paddings -->
     <dimen name="screen_padding_horizontal">16dp</dimen>
     <dimen name="screen_padding_vertical">16dp</dimen>
+    <dimen name="bottom_scroll_padding">24dp</dimen>
 
-    <!-- Corner Radii -->
-    <dimen name="radius_small">8dp</dimen>
-    <dimen name="radius_input">12dp</dimen>
-    <dimen name="radius_button">12dp</dimen>
-    <dimen name="radius_card">16dp</dimen>
-    <dimen name="radius_panel">20dp</dimen>
+    <!-- Restrained Corner Radii -->
+    <dimen name="radius_small">6dp</dimen>
+    <dimen name="radius_input">10dp</dimen>
+    <dimen name="radius_button">10dp</dimen>
+    <dimen name="radius_card">12dp</dimen>
+    <dimen name="radius_panel">16dp</dimen>
     <dimen name="radius_round">999dp</dimen>
 
     <!-- Touch Targets & Controls -->
     <dimen name="min_touch_target">48dp</dimen>
     <dimen name="button_height">48dp</dimen>
-    <dimen name="button_height_large">56dp</dimen>
+    <dimen name="button_height_large">54dp</dimen>
     <dimen name="input_height">52dp</dimen>
-    <dimen name="card_elevation">2dp</dimen>
-    <dimen name="card_elevation_hover">4dp</dimen>
+    <dimen name="card_elevation">0dp</dimen>
+    <dimen name="card_elevation_hover">2dp</dimen>
+    <dimen name="icon_badge_size">36dp</dimen>
 
     <!-- Icon Dimensions -->
     <dimen name="icon_xs">16dp</dimen>
     <dimen name="icon_small">20dp</dimen>
-    <dimen name="icon_standard">24dp</dimen>
-    <dimen name="icon_medium">32dp</dimen>
-    <dimen name="icon_large">48dp</dimen>
-    <dimen name="icon_banner">64dp</dimen>
+    <dimen name="icon_standard">22dp</dimen>
+    <dimen name="icon_medium">28dp</dimen>
+    <dimen name="icon_large">40dp</dimen>
+    <dimen name="icon_banner">56dp</dimen>
 
     <!-- Typography Text Sizes -->
-    <dimen name="text_display">28sp</dimen>
-    <dimen name="text_screen_title">22sp</dimen>
-    <dimen name="text_section_heading">18sp</dimen>
-    <dimen name="text_card_heading">16sp</dimen>
+    <dimen name="text_display">26sp</dimen>
+    <dimen name="text_screen_title">20sp</dimen>
+    <dimen name="text_section_heading">16sp</dimen>
+    <dimen name="text_card_heading">15sp</dimen>
     <dimen name="text_body">14sp</dimen>
-    <dimen name="text_supporting">12sp</dimen>
-    <dimen name="text_label">12sp</dimen>
+    <dimen name="text_supporting">12.5sp</dimen>
+    <dimen name="text_label">11sp</dimen>
     <dimen name="text_button">14sp</dimen>
     <dimen name="text_caption">11sp</dimen>
 </resources>

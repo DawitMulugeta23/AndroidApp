@@ -13,7 +13,12 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         app:navigationIcon="@drawable/ic_arrow_back"
-        app:title="Encryption" />
+        app:title="@string/title_encryption" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tab_layout_encryption"
@@ -21,20 +26,27 @@
         android:layout_height="wrap_content"
         android:background="@color/bg_secondary"
         app:tabIndicatorColor="@color/accent_primary"
+        app:tabIndicatorHeight="3dp"
+        app:tabIndicatorFullWidth="false"
         app:tabSelectedTextColor="@color/accent_primary"
         app:tabTextColor="@color/text_secondary">
 
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Encryption" />
+            android:text="@string/title_encryption" />
 
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Decryption" />
+            android:text="@string/title_decryption" />
 
     </com.google.android.material.tabs.TabLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
@@ -46,7 +58,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="@dimen/screen_padding_horizontal">
+            android:paddingHorizontal="@dimen/screen_padding_horizontal"
+            android:paddingTop="@dimen/spacing_large"
+            android:paddingBottom="@dimen/bottom_scroll_padding">
 
             <!-- Selected File Information Card -->
             <com.google.android.material.card.MaterialCardView
@@ -54,7 +68,6 @@
                 style="@style/Widget.FileGuard.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_small"
                 android:layout_marginBottom="@dimen/spacing_large">
 
                 <LinearLayout
@@ -69,13 +82,20 @@
                         android:orientation="horizontal"
                         android:gravity="center_vertical">
 
-                        <ImageView
-                            android:id="@+id/iv_selected_file_icon"
-                            android:layout_width="@dimen/icon_medium"
-                            android:layout_height="@dimen/icon_medium"
-                            android:src="@drawable/ic_files"
-                            app:tint="@color/accent_primary"
-                            android:contentDescription="Selected file icon" />
+                        <FrameLayout
+                            android:layout_width="@dimen/icon_badge_size"
+                            android:layout_height="@dimen/icon_badge_size"
+                            android:background="@drawable/bg_icon_badge">
+
+                            <ImageView
+                                android:id="@+id/iv_selected_file_icon"
+                                android:layout_width="@dimen/icon_small"
+                                android:layout_height="@dimen/icon_small"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_files"
+                                app:tint="@color/accent_primary"
+                                android:contentDescription="@string/cd_selected_file_icon" />
+                        </FrameLayout>
 
                         <TextView
                             android:id="@+id/tv_selected_file_label"
@@ -84,7 +104,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:layout_marginStart="@dimen/spacing_medium"
-                            android:text="SELECTED FILE" />
+                            android:text="@string/label_selected_file" />
 
                         <TextView
                             android:id="@+id/tv_workflow_state"
@@ -93,21 +113,26 @@
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_status_chip"
                             android:paddingHorizontal="@dimen/spacing_small"
-                            android:paddingVertical="@dimen/spacing_xxs"
-                            android:text="No file selected"
+                            android:paddingVertical="@dimen/spacing_xs"
+                            android:text="@string/state_no_file_selected"
                             android:textColor="@color/text_secondary" />
 
                     </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="@dimen/spacing_medium"
+                        android:background="@color/divider" />
 
                     <TextView
                         android:id="@+id/tv_selected_file_name"
                         style="@style/TextAppearance.FileGuard.CardHeading"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_medium"
                         android:ellipsize="middle"
                         android:maxLines="2"
-                        android:text="No file selected" />
+                        android:text="@string/state_no_file_selected" />
 
                     <TextView
                         android:id="@+id/tv_selected_file_location"
@@ -117,7 +142,7 @@
                         android:layout_marginTop="@dimen/spacing_xs"
                         android:ellipsize="middle"
                         android:maxLines="3"
-                        android:text="Tap Select File to choose one file using FileGuard." />
+                        android:text="@string/hint_select_one_file" />
 
                     <TextView
                         android:id="@+id/tv_selected_file_meta"
@@ -125,6 +150,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_xs"
+                        android:textColor="@color/accent_secondary"
                         android:visibility="gone" />
 
                 </LinearLayout>
@@ -139,15 +165,15 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="@dimen/spacing_normal"
                 android:gravity="center"
-                android:text="No file selected" />
+                android:text="@string/state_no_file_selected" />
 
             <!-- Primary Action Button 1: Select File -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_select_file"
                 style="@style/Widget.FileGuard.Button.Outlined"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Select File"
+                android:layout_height="@dimen/button_height_large"
+                android:text="@string/btn_select_file"
                 app:icon="@drawable/ic_folder"
                 app:iconGravity="textStart" />
 
@@ -156,9 +182,9 @@
                 android:id="@+id/btn_primary_action"
                 style="@style/Widget.FileGuard.Button.Primary"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="@dimen/button_height_large"
                 android:layout_marginTop="@dimen/spacing_medium"
-                android:text="Encrypt"
+                android:text="@string/btn_encrypt"
                 app:icon="@drawable/ic_encrypt"
                 app:iconGravity="textStart" />
 

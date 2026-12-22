@@ -2,6 +2,7 @@
     <!-- Brand Identity Strings -->
     <string name="app_name">FileGuard</string>
     <string name="app_tagline">Advanced File Management &amp; Security</string>
+    <string name="app_version_fmt">Version %1$s</string>
 
     <!-- Bottom Navigation Labels -->
     <string name="nav_home">Home</string>
@@ -12,8 +13,10 @@
 
     <!-- Dashboard Titles & Welcome -->
     <string name="welcome_title">Welcome to FileGuard</string>
-    <string name="welcome_subtitle">Manage, protect and organize your digital files.</string>
+    <string name="welcome_subtitle">Manage, protect, and organize your files.</string>
     <string name="status_protected">Protected</string>
+    <string name="label_secure">SECURE</string>
+    <string name="label_check_security">CHECK</string>
 
     <!-- Dashboard Sections -->
     <string name="section_storage_overview">Storage Overview</string>
@@ -22,31 +25,49 @@
     <string name="section_recent_activity">Recent Activity</string>
     <string name="section_security_overview">Security Overview</string>
     <string name="section_additional_actions">Additional Tools</string>
+    <string name="section_storage_volumes">Storage Volumes</string>
+    <string name="section_appearance">APPEARANCE</string>
+    <string name="section_security_storage">SECURITY &amp; STORAGE</string>
+    <string name="section_about">ABOUT</string>
 
     <!-- Storage Labels -->
-    <string name="storage_device_label">Internal Device Storage</string>
+    <string name="storage_device_label">Internal Storage</string>
     <string name="storage_used_fmt">%1$s used of %2$s</string>
-    <string name="storage_free_fmt">%1$s free</string>
+    <string name="storage_free_fmt">%1$s available</string>
     <string name="storage_percentage_fmt">%1$d%% Used</string>
+    <string name="loading_storage">Measuring storage&#8230;</string>
+    <string name="storage_warning_low">Storage is running low. Consider cleaning duplicate or large files.</string>
+    <string name="storage_warning_critical">Storage is critically low. Free up space to avoid errors.</string>
 
-    <!-- Quick Access Titles -->
+    <!-- Quick Access & Screen Titles -->
     <string name="title_browse_files">Browse Files</string>
-    <string name="desc_browse_files">Explore local files &amp; media</string>
+    <string name="title_file_manager">File Manager</string>
+    <string name="desc_browse_files">Explore device files &amp; folders</string>
 
-    <string name="title_duplicate_scanner">Duplicate Scanner</string>
-    <string name="desc_duplicate_scanner">Detect redundant storage files</string>
+    <string name="title_duplicate_scanner">Duplicates</string>
+    <string name="title_duplicate_summary">Duplicate Storage Summary</string>
+    <string name="desc_duplicate_scanner">Find redundant files</string>
 
     <string name="title_password_house">Password House</string>
     <string name="desc_password_house">Encrypted credential vault</string>
 
     <string name="title_file_encryption">File Encryption</string>
-    <string name="desc_file_encryption">AES-256 stream protection</string>
+    <string name="title_encryption">Encryption</string>
+    <string name="desc_file_encryption">AES-256-GCM protect</string>
+
+    <string name="title_decryption">Decryption</string>
+    <string name="desc_file_decryption">Verify &amp; restore files</string>
 
     <string name="title_private_vault">Private Vault</string>
-    <string name="desc_private_vault">Hidden encrypted files</string>
+    <string name="desc_private_vault">Protected private files</string>
 
     <string name="title_integrity_checker">Integrity Checker</string>
-    <string name="desc_integrity_checker">SHA-256 hash verification</string>
+    <string name="title_integrity_summary">Integrity Status Summary</string>
+    <string name="desc_integrity_checker">SHA-256 verification</string>
+
+    <string name="title_storage_analytics">Storage Analytics</string>
+    <string name="desc_storage_analytics">Capacity &amp; trends</string>
+    <string name="title_historical_trends">Historical Storage Trends</string>
 
     <!-- File Stats Labels -->
     <string name="stat_indexed_files">Indexed Files</string>
@@ -55,28 +76,87 @@
     <string name="stat_encrypted_files">Encrypted Files</string>
     <string name="stat_not_available">Not Yet Indexed</string>
 
+    <!-- Summary Metric Labels -->
+    <string name="label_reclaimable">RECLAIMABLE</string>
+    <string name="label_exact_groups">EXACT</string>
+    <string name="label_similar_groups">SIMILAR</string>
+    <string name="label_verified">VERIFIED</string>
+    <string name="label_modified">MODIFIED</string>
+    <string name="label_issues">ISSUES</string>
+    <string name="label_selected_file">SELECTED FILE</string>
+
     <!-- Additional Tools -->
-    <string name="tool_storage_analyzer">Storage Analyzer</string>
+    <string name="tool_storage_analyzer">Analyzer</string>
     <string name="tool_recycle_bin">Recycle Bin</string>
     <string name="tool_favorites">Favorites</string>
     <string name="tool_recent_files">Recent Files</string>
     <string name="tool_settings">Settings</string>
 
-    <!-- System & Architecture Status -->
-    <string name="status_title">Design System &amp; Architecture Status</string>
-    <string name="status_initialized">FileGuard Core Initialized</string>
-    <string name="db_status">SQLite Engine (fileguard.db v1) Active</string>
-    <string name="storage_status">Storage Access Abstraction Ready</string>
-    <string name="security_status">Keystore &amp; Biometric Security Ready</string>
-    <string name="design_system_status">FileGuard UI Design System Active</string>
+    <!-- Encryption / Decryption Workflow Strings -->
+    <string name="state_no_file_selected">No file selected</string>
+    <string name="hint_select_one_file">Tap Select File to choose one file using FileGuard.</string>
+    <string name="btn_select_file">Select File</string>
+    <string name="btn_encrypt">Encrypt</string>
+    <string name="btn_decrypt">Decrypt</string>
 
-    <!-- UI Component Showcase Titles & Buttons -->
-    <string name="title_input_controls">Form Input Controls</string>
-    <string name="title_button_components">Button Components</string>
-    <string name="title_security_status">System Protected</string>
-    <string name="subtitle_security_status">Hardware Keystore Active • Security Verified</string>
-    <string name="label_secure">SECURE</string>
+    <!-- Password House & Private Vault Strings -->
+    <string name="title_setup_master_password">Set Up Master Password</string>
+    <string name="desc_setup_master_password">Create a strong master password to encrypt your credentials using AES-256-GCM.</string>
+    <string name="hint_confirm_master_password">Confirm Master Password</string>
+    <string name="btn_initialize_vault">Initialize Encrypted Vault</string>
+    <string name="title_unlock_password_house">Unlock Password House</string>
+    <string name="desc_unlock_password_house">Enter your master password to decrypt vault credentials.</string>
+    <string name="btn_unlock_vault">Unlock Vault</string>
+    <string name="btn_lock_vault">Lock Vault</string>
+    <string name="btn_use_recovery_key">Forgot Master Password? Use Recovery Key</string>
+    <string name="hint_search_credentials">Search credentials&#8230;</string>
+    <string name="btn_add_credential">Add Credential</string>
+    <string name="filter_all">All</string>
+    <string name="cat_websites">Websites</string>
+    <string name="cat_applications">Applications</string>
+    <string name="cat_banking">Banking</string>
+    <string name="title_vault_locked">Private Vault Locked</string>
+    <string name="desc_vault_locked">Enter your Master Password to access protected private files.</string>
+    <string name="btn_add_to_vault">Add to Vault</string>
+    <string name="btn_create_folder">Create Folder</string>
+    <string name="title_vault_empty">Private Vault is Empty</string>
+    <string name="desc_vault_empty">Add files or create folders to protect sensitive documents.</string>
 
+    <!-- Duplicate Detection Strings -->
+    <string name="status_ready_duplicate_scan">Ready to scan candidate files</string>
+    <string name="btn_configure">Configure</string>
+    <string name="btn_start_scan">Start Scan</string>
+    <string name="tab_exact">Exact</string>
+    <string name="tab_similar">Similar</string>
+    <string name="tab_history">History</string>
+    <string name="title_no_duplicates">No Duplicates Found</string>
+    <string name="desc_no_duplicates">Your storage is clean of redundant duplicate files.</string>
+
+    <!-- Integrity Checker Strings -->
+    <string name="status_ready_integrity">Ready for SHA-256 verification</string>
+    <string name="btn_verify_integrity">Verify Integrity</string>
+    <string name="btn_export_manifest">Export</string>
+    <string name="btn_import_manifest">Import</string>
+    <string name="title_no_baselines">No Baselines Established</string>
+    <string name="desc_no_baselines">Run a verification scan to establish SHA-256 baselines.</string>
+
+    <!-- Storage Analytics Strings -->
+    <string name="period_7d">7 Days</string>
+    <string name="period_30d">30 Days</string>
+    <string name="period_90d">90 Days</string>
+    <string name="btn_configure_thresholds">Configure Warning Thresholds</string>
+
+    <!-- Settings Strings -->
+    <string name="setting_dark_mode">Dark Security Theme</string>
+    <string name="setting_dark_mode_desc">Use the dark navy and teal interface</string>
+    <string name="setting_notifications">Notifications</string>
+    <string name="setting_notifications_desc">Alerts for storage warnings and scans</string>
+    <string name="setting_storage_access">Storage Access</string>
+    <string name="setting_storage_access_desc">Manage permissions and connected volumes</string>
+    <string name="setting_crypto_engine">Encryption Engine</string>
+    <string name="setting_crypto_engine_desc">AES-256-GCM • Argon2id • PBKDF2 legacy</string>
+
+    <!-- Common Controls & States -->
     <string name="btn_primary_action">Primary Action</string>
     <string name="btn_secondary_action">Secondary Action</string>
     <string name="btn_outlined_action">Outlined Action</string>
@@ -89,12 +169,34 @@
     <string name="hint_text_input">File Name / Label</string>
     <string name="hint_category">Select Category</string>
 
+    <string name="title_input_controls">Form Input Controls</string>
+    <string name="title_button_components">Button Components</string>
+    <string name="title_security_status">System Protected</string>
+    <string name="subtitle_security_status">Hardware Keystore Active • Security Verified</string>
     <string name="title_vault_card">Secure Vault</string>
     <string name="desc_vault_card">Hardware AES-256 encrypted storage</string>
     <string name="stat_vault_items">TOTAL VAULT ITEMS</string>
 
-    <string name="title_empty_state">No Recent Activity</string>
-    <string name="desc_empty_state">File scans, encryptions, and operations will be recorded here.</string>
-    <string name="loading_text">Loading Dashboard Data&#8230;</string>
-    <string name="module_pending_notice">This module\'s feature engine will be implemented in subsequent development stages.</string>
+    <string name="title_empty_state">No Items Found</string>
+    <string name="desc_empty_state">File scans, encryptions, and operations will appear here.</string>
+    <string name="title_error_state">Unable to Load Data</string>
+    <string name="desc_error_state">Check storage permissions and try again.</string>
+    <string name="loading_text">Loading&#8230;</string>
+    <string name="module_pending_notice">This module is under development.</string>
+
+    <!-- System Status Strings -->
+    <string name="status_title">Design System &amp; Architecture Status</string>
+    <string name="status_initialized">FileGuard Core Initialized</string>
+    <string name="db_status">SQLite Engine (fileguard.db v1) Active</string>
+    <string name="storage_status">Storage Access Abstraction Ready</string>
+    <string name="security_status">Keystore &amp; Biometric Security Ready</string>
+    <string name="design_system_status">FileGuard UI Design System Active</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_warning_icon">Warning</string>
+    <string name="cd_error_icon">Error</string>
+    <string name="cd_selected_file_icon">Selected file</string>
+    <string name="cd_password_generator">Password generator</string>
+    <string name="cd_vault_settings">Vault settings</string>
 </resources>

@@ -5,10 +5,12 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.fileguard.app.R;
@@ -18,22 +20,29 @@ import com.fileguard.app.navigation.NavigationDestination;
 import com.fileguard.app.storage.StorageStatsHelper;
 import com.fileguard.app.utils.AppLogger;
 import com.fileguard.app.viewmodels.DashboardViewModel;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 
 /**
- * Primary Main Dashboard Fragment presenting storage summary, quick access shortcuts,
- * file statistics, security status, and activity overview.
+ * Primary Main Dashboard Fragment presenting live storage capacity, security status,
+ * quick access shortcuts for all core modules (including Encryption and Decryption),
+ * and real repository statistics.
  */
 public class HomeFragment extends BaseFragment {
 
     private static final String TAG = "HomeFragment";
+    private static final int LOW_STORAGE_THRESHOLD_PCT = 85;
+    private static final int CRITICAL_STORAGE_THRESHOLD_PCT = 95;
 
     private DashboardViewModel viewModel;
 
+    private TextView tvSecurityChip;
     private TextView tvStoragePercent;
     private TextView tvStorageUsed;
     private TextView tvStorageFree;
-    private LinearProgressIndicator progressStorage;
+    private CircularProgressIndicator progressStorage;
+    private View layoutStorageWarning;
+    private ImageView ivStorageWarning;
+    private TextView tvStorageWarning;
 
     private TextView tvStatIndexed;
     private TextView tvStatDuplicates;
@@ -55,14 +64,25 @@ public class HomeFragment extends BaseFragment {
 
         viewModel = new ViewModelProvider(this).get(DashboardViewModel.class);
         observeViewModel();
-        viewModel.loadDashboardData();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (viewModel != null) {
+            viewModel.loadDashboardData();
+        }
     }
 
     private void initViews(View view) {
+        tvSecurityChip = view.findViewById(R.id.tv_home_security_chip);
         tvStoragePercent = view.findViewById(R.id.tv_storage_percent);
         tvStorageUsed = view.findViewById(R.id.tv_storage_used);
         tvStorageFree = view.findViewById(R.id.tv_storage_free);
         progressStorage = view.findViewById(R.id.progress_storage);
+        layoutStorageWarning = view.findViewById(R.id.layout_storage_warning);
+        ivStorageWarning = view.findViewById(R.id.iv_storage_warning);
+        tvStorageWarning = view.findViewById(R.id.tv_storage_warning);
 
         tvStatIndexed = view.findViewById(R.id.tv_stat_indexed);
         tvStatDuplicates = view.findViewById(R.id.tv_stat_duplicates);
@@ -71,7 +91,6 @@ public class HomeFragment extends BaseFragment {
     }
 
     private void setupListeners(View view) {
-        // Toolbar Notifications & Settings buttons
         ImageButton btnNotifications = view.findViewById(R.id.btn_notifications);
         ImageButton btnSettings = view.findViewById(R.id.btn_settings);
 
@@ -83,15 +102,20 @@ public class HomeFragment extends BaseFragment {
             btnSettings.setOnClickListener(v -> navigateTo(NavigationDestination.SETTINGS));
         }
 
-        // Quick Access Cards
+        // Storage Overview opens Storage Analytics
+        setupCardClickListener(view, R.id.card_storage_overview, NavigationDestination.STORAGE_ANALYTICS);
+
+        // Quick Access Cards (including both Encryption and Decryption)
         setupCardClickListener(view, R.id.card_qa_browse, NavigationDestination.FILES);
         setupCardClickListener(view, R.id.card_qa_duplicates, NavigationDestination.DUPLICATES);
-        setupCardClickListener(view, R.id.card_qa_passwords, NavigationDestination.PASSWORD_HOUSE);
         setupCardClickListener(view, R.id.card_qa_encryption, NavigationDestination.FILE_ENCRYPTION);
+        setupCardClickListener(view, R.id.card_qa_decryption, NavigationDestination.FILE_DECRYPTION);
+        setupCardClickListener(view, R.id.card_qa_passwords, NavigationDestination.PASSWORD_HOUSE);
         setupCardClickListener(view, R.id.card_qa_vault, NavigationDestination.PRIVATE_VAULT);
         setupCardClickListener(view, R.id.card_qa_integrity, NavigationDestination.INTEGRITY_CHECKER);
+        setupCardClickListener(view, R.id.card_qa_analytics, NavigationDestination.STORAGE_ANALYTICS);
 
-        // Additional Tools Buttons
+        // Additional Tools
         View btnAnalyzer = view.findViewById(R.id.btn_tool_analyzer);
         View btnRecycleBin = view.findViewById(R.id.btn_tool_recycle_bin);
 
@@ -112,8 +136,15 @@ public class HomeFragment extends BaseFragment {
     }
 
     private void navigateTo(NavigationDestination destination) {
-        if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).getNavigator().navigateTo(destination);
+        if (!(getActivity() instanceof MainActivity)) return;
+        MainActivity main = (MainActivity) getActivity();
+        if (destination == NavigationDestination.FILES
+                || destination == NavigationDestination.DUPLICATES
+                || destination == NavigationDestination.PASSWORD_HOUSE
+                || destination == NavigationDestination.SECURITY) {
+            main.selectBottomNavDestination(destination);
+        } else {
+            main.getNavigator().navigateTo(destination);
         }
     }
 
@@ -127,27 +158,78 @@ public class HomeFragment extends BaseFragment {
     }
 
     private void updateDashboardUI(DashboardData data) {
-        if (data == null) return;
+        if (data == null || getContext() == null) return;
 
-        // 1. Update Hardware Storage UI
+        // 1. Update Security Status Chip from actual Keystore check
+        if (tvSecurityChip != null) {
+            if (data.isKeyStoreActive()) {
+                tvSecurityChip.setText(R.string.label_secure);
+                tvSecurityChip.setTextColor(ContextCompat.getColor(getContext(), R.color.accent_primary));
+                tvSecurityChip.setBackgroundResource(R.drawable.bg_status_chip);
+            } else {
+                tvSecurityChip.setText(R.string.label_check_security);
+                tvSecurityChip.setTextColor(ContextCompat.getColor(getContext(), R.color.status_warning));
+                tvSecurityChip.setBackgroundResource(R.drawable.bg_status_chip_warning);
+            }
+        }
+
+        // 2. Update Real Hardware Storage Metrics
         StorageStatsHelper.StorageInfo storage = data.getStorageInfo();
         if (storage != null && storage.totalBytes > 0) {
-            tvStoragePercent.setText(getString(R.string.storage_percentage_fmt, storage.usedPercentage));
-            progressStorage.setProgress(storage.usedPercentage);
+            int usedPct = Math.max(0, Math.min(100, storage.usedPercentage));
+            if (tvStoragePercent != null) {
+                tvStoragePercent.setText(usedPct + "%");
+            }
+            if (progressStorage != null) {
+                progressStorage.setProgress(usedPct);
+                int indicatorColor;
+                if (usedPct >= CRITICAL_STORAGE_THRESHOLD_PCT) {
+                    indicatorColor = R.color.status_error;
+                } else if (usedPct >= LOW_STORAGE_THRESHOLD_PCT) {
+                    indicatorColor = R.color.status_warning;
+                } else {
+                    indicatorColor = R.color.accent_primary;
+                }
+                progressStorage.setIndicatorColor(ContextCompat.getColor(getContext(), indicatorColor));
+            }
 
             String usedFormatted = StorageStatsHelper.formatBytes(storage.usedBytes);
             String totalFormatted = StorageStatsHelper.formatBytes(storage.totalBytes);
             String freeFormatted = StorageStatsHelper.formatBytes(storage.freeBytes);
 
-            tvStorageUsed.setText(getString(R.string.storage_used_fmt, usedFormatted, totalFormatted));
-            tvStorageFree.setText(getString(R.string.storage_free_fmt, freeFormatted));
+            if (tvStorageUsed != null) {
+                tvStorageUsed.setText(getString(R.string.storage_used_fmt, usedFormatted, totalFormatted));
+            }
+            if (tvStorageFree != null) {
+                tvStorageFree.setText(getString(R.string.storage_free_fmt, freeFormatted));
+            }
+
+            if (layoutStorageWarning != null && tvStorageWarning != null) {
+                if (usedPct >= CRITICAL_STORAGE_THRESHOLD_PCT) {
+                    layoutStorageWarning.setVisibility(View.VISIBLE);
+                    layoutStorageWarning.setBackgroundResource(R.drawable.bg_status_chip_error);
+                    tvStorageWarning.setText(R.string.storage_warning_critical);
+                    int errColor = ContextCompat.getColor(getContext(), R.color.status_error);
+                    tvStorageWarning.setTextColor(errColor);
+                    if (ivStorageWarning != null) ivStorageWarning.setColorFilter(errColor);
+                } else if (usedPct >= LOW_STORAGE_THRESHOLD_PCT) {
+                    layoutStorageWarning.setVisibility(View.VISIBLE);
+                    layoutStorageWarning.setBackgroundResource(R.drawable.bg_status_chip_warning);
+                    tvStorageWarning.setText(R.string.storage_warning_low);
+                    int warnColor = ContextCompat.getColor(getContext(), R.color.status_warning);
+                    tvStorageWarning.setTextColor(warnColor);
+                    if (ivStorageWarning != null) ivStorageWarning.setColorFilter(warnColor);
+                } else {
+                    layoutStorageWarning.setVisibility(View.GONE);
+                }
+            }
         }
 
-        // 2. Update File Statistics UI
-        tvStatIndexed.setText(String.valueOf(data.getIndexedFilesCount()));
-        tvStatDuplicates.setText(String.valueOf(data.getExactDuplicatesCount()));
-        tvStatSimilar.setText(String.valueOf(data.getSimilarFilesCount()));
-        tvStatEncrypted.setText(String.valueOf(data.getEncryptedFilesCount()));
+        // 3. Update File Statistics from Real SQLite Counts
+        if (tvStatIndexed != null) tvStatIndexed.setText(String.valueOf(data.getIndexedFilesCount()));
+        if (tvStatDuplicates != null) tvStatDuplicates.setText(String.valueOf(data.getExactDuplicatesCount()));
+        if (tvStatSimilar != null) tvStatSimilar.setText(String.valueOf(data.getSimilarFilesCount()));
+        if (tvStatEncrypted != null) tvStatEncrypted.setText(String.valueOf(data.getEncryptedFilesCount()));
 
         AppLogger.d(TAG, "Dashboard UI updated with live hardware & database metrics.");
     }

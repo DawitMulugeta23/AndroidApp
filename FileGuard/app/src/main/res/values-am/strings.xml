@@ -1,20 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Brand Identity Strings -->
-    <string name="app_name">ፋይልጋርድ (FileGuard)</string>
+    <string name="app_name">ፋይልጋርድ</string>
     <string name="app_tagline">የላቀ የፋይል አስተዳደር እና ደህንነት ማእከል</string>
+    <string name="app_version_fmt">ስሪት %1$s</string>
 
     <!-- Bottom Navigation Labels -->
     <string name="nav_home">ዋና ገጽ</string>
     <string name="nav_files">ፋይሎች</string>
-    <string name="nav_duplicates">ተመሳሳይ ፋይሎች</string>
-    <string name="nav_passwords">የይለፍ ቃል ቤት</string>
+    <string name="nav_duplicates">ተመሳሳይ</string>
+    <string name="nav_passwords">ይለፍ ቃል</string>
     <string name="nav_security">ደህንነት</string>
 
     <!-- Dashboard Titles & Welcome -->
     <string name="welcome_title">እንኳን ወደ ፋይልጋርድ በደህና መጡ</string>
-    <string name="welcome_subtitle">የእርስዎን ዲጂታል ፋይሎች ያስዳድሩ፣ ይጠብቁ እና ያደራጁ።</string>
+    <string name="welcome_subtitle">ፋይሎችዎን ያስተዳድሩ፣ ይጠብቁ እና ያደራጁ።</string>
     <string name="status_protected">የተጠበቀ</string>
+    <string name="label_secure">ደህንነቱ የተጠበቀ</string>
+    <string name="label_check_security">ያረጋግጡ</string>
 
     <!-- Dashboard Sections -->
     <string name="section_storage_overview">የማህደረ ትውስታ አጠቃላይ እይታ</string>
@@ -23,47 +26,153 @@
     <string name="section_recent_activity">የቅርብ ጊዜ እንቅስቃሴ</string>
     <string name="section_security_overview">የደህንነት አጠቃላይ እይታ</string>
     <string name="section_additional_actions">ተጨማሪ መሳሪያዎች</string>
+    <string name="section_storage_volumes">የማህደረ ትውስታ መሳሪያዎች</string>
+    <string name="section_appearance">ገጽታ</string>
+    <string name="section_security_storage">ደህንነት እና ማህደረ ትውስታ</string>
+    <string name="section_about">ስለ መተግበሪያው</string>
 
     <!-- Storage Labels -->
     <string name="storage_device_label">የውስጥ ማህደረ ትውስታ</string>
     <string name="storage_used_fmt">%1$s ከ %2$s ጥቅም ላይ ውሏል</string>
     <string name="storage_free_fmt">%1$s ነጻ</string>
     <string name="storage_percentage_fmt">%1$d%% ጥቅም ላይ ውሏል</string>
+    <string name="loading_storage">በመለካት ላይ&#8230;</string>
+    <string name="storage_warning_low">ማህደረ ትውስታ እየቀነሰ ነው። ትርፍ ፋይሎችን ያጽዱ።</string>
+    <string name="storage_warning_critical">ማህደረ ትውስታ በጣም ዝቅተኛ ነው። ቦታ ያስለቅቁ።</string>
 
-    <!-- Quick Access Titles -->
+    <!-- Quick Access & Screen Titles -->
     <string name="title_browse_files">ፋይሎችን ይቃኙ</string>
-    <string name="desc_browse_files">የመሳሪያዎትን ፋይሎች እና ሚዲያ ይመልከቱ</string>
+    <string name="title_file_manager">ፋይል አስተዳዳሪ</string>
+    <string name="desc_browse_files">የመሳሪያዎትን ፋይሎች ይመልከቱ</string>
 
-    <string name="title_duplicate_scanner">ተመሳሳይ ፋይል ፈላጊ</string>
-    <string name="desc_duplicate_scanner">ትርፍ ተመሳሳይ ፋይሎችን ይለዩ</string>
+    <string name="title_duplicate_scanner">ተመሳሳይ ፋይሎች</string>
+    <string name="title_duplicate_summary">የተመሳሳይ ፋይሎች ማጠቃለያ</string>
+    <string name="desc_duplicate_scanner">ትርፍ ፋይሎችን ይለዩ</string>
 
     <string name="title_password_house">የይለፍ ቃል ቤት</string>
-    <string name="desc_password_house">የተመሰጠረ የምስጢር ቃል ማስቀመጫ</string>
+    <string name="desc_password_house">የተመሰጠረ የይለፍ ቃል ማስቀመጫ</string>
 
     <string name="title_file_encryption">ፋይል ምስጠራ</string>
-    <string name="desc_file_encryption">AES-256 የፋይል ጥበቃ</string>
+    <string name="title_encryption">ምስጠራ</string>
+    <string name="desc_file_encryption">AES-256-GCM ጥበቃ</string>
+
+    <string name="title_decryption">ምስጠራ መፍቻ</string>
+    <string name="desc_file_decryption">ፋይሎችን ያረጋግጡ እና ይፍቱ</string>
 
     <string name="title_private_vault">የግል ቮልት</string>
-    <string name="desc_private_vault">የተሰወሩ የተመሰጠሩ ፋይሎች</string>
+    <string name="desc_private_vault">የተጠበቁ የግል ፋይሎች</string>
 
-    <string name="title_integrity_checker">የፋይል ታማኝነት ማረጋገጫ</string>
-    <string name="desc_integrity_checker">SHA-256 ሃሽ ማረጋገጫ</string>
+    <string name="title_integrity_checker">ታማኝነት ማረጋገጫ</string>
+    <string name="title_integrity_summary">የታማኝነት ሁኔታ ማጠቃለያ</string>
+    <string name="desc_integrity_checker">SHA-256 ማረጋገጫ</string>
+
+    <string name="title_storage_analytics">የማህደረ ትውስታ ትንታኔ</string>
+    <string name="desc_storage_analytics">ቦታ እና አዝማሚያዎች</string>
+    <string name="title_historical_trends">የማህደረ ትውስታ ታሪካዊ አዝማሚያ</string>
 
     <!-- File Stats Labels -->
     <string name="stat_indexed_files">የተመዘገቡ ፋይሎች</string>
-    <string name="stat_exact_duplicates">ትክክለኛ ተመሳሳይ ፋይሎች</string>
+    <string name="stat_exact_duplicates">ትክክለኛ ተመሳሳይ</string>
     <string name="stat_similar_files">ተቀራራቢ ፋይሎች</string>
     <string name="stat_encrypted_files">የተመሰጠሩ ፋይሎች</string>
     <string name="stat_not_available">ገና አልተመዘገበም</string>
 
+    <!-- Summary Metric Labels -->
+    <string name="label_reclaimable">ሊመለስ የሚችል</string>
+    <string name="label_exact_groups">ትክክለኛ</string>
+    <string name="label_similar_groups">ተቀራራቢ</string>
+    <string name="label_verified">የተረጋገጠ</string>
+    <string name="label_modified">የተቀየረ</string>
+    <string name="label_issues">ችግሮች</string>
+    <string name="label_selected_file">የተመረጠ ፋይል</string>
+
     <!-- Additional Tools -->
-    <string name="tool_storage_analyzer">የማህደረ ትውስታ ተንታኝ</string>
+    <string name="tool_storage_analyzer">ተንታኝ</string>
     <string name="tool_recycle_bin">የቆሻሻ መጣያ</string>
     <string name="tool_favorites">ተወዳጆች</string>
     <string name="tool_recent_files">የቅርብ ፋይሎች</string>
     <string name="tool_settings">ማስተካከያዎች</string>
 
+    <!-- Encryption / Decryption Workflow Strings -->
+    <string name="state_no_file_selected">ምንም ፋይል አልተመረጠም</string>
+    <string name="hint_select_one_file">በፋይልጋርድ አንድ ፋይል ለመምረጥ ፋይል ምረጥ ይንኩ።</string>
+    <string name="btn_select_file">ፋይል ምረጥ</string>
+    <string name="btn_encrypt">ምስጠር</string>
+    <string name="btn_decrypt">ምስጠራ ፍታ</string>
+
+    <!-- Password House & Private Vault Strings -->
+    <string name="title_setup_master_password">ዋና የይለፍ ቃል ያዘጋጁ</string>
+    <string name="desc_setup_master_password">ምስጢራዊ መረጃዎችዎን በ AES-256-GCM ለመጠበቅ ጠንካራ የይለፍ ቃል ይፍጠሩ።</string>
+    <string name="hint_confirm_master_password">ዋና የይለፍ ቃል ያረጋግጡ</string>
+    <string name="btn_initialize_vault">ቮልቱን ጀምር</string>
+    <string name="title_unlock_password_house">የይለፍ ቃል ቤት ይክፈቱ</string>
+    <string name="desc_unlock_password_house">ቮልቱን ለመክፈት ዋና የይለፍ ቃልዎን ያስገቡ።</string>
+    <string name="btn_unlock_vault">ቮልት ክፈት</string>
+    <string name="btn_lock_vault">ቮልት ቆልፍ</string>
+    <string name="btn_use_recovery_key">የመልሶ ማግኛ ቁልፍ ይጠቀሙ</string>
+    <string name="hint_search_credentials">የይለፍ ቃላትን ይፈልጉ&#8230;</string>
+    <string name="btn_add_credential">አዲስ ጨምር</string>
+    <string name="filter_all">ሁሉም</string>
+    <string name="cat_websites">ድረ-ገጾች</string>
+    <string name="cat_applications">መተግበሪያዎች</string>
+    <string name="cat_banking">ባንክ</string>
+    <string name="title_vault_locked">የግል ቮልት ተቆልፏል</string>
+    <string name="desc_vault_locked">የተጠበቁ ፋይሎችን ለማግኘት ዋና የይለፍ ቃል ያስገቡ።</string>
+    <string name="btn_add_to_vault">ወደ ቮልት ጨምር</string>
+    <string name="btn_create_folder">አቃፊ ፍጠር</string>
+    <string name="title_vault_empty">የግል ቮልት ባዶ ነው</string>
+    <string name="desc_vault_empty">ሚስጥራዊ ፋይሎችን ለመጠበቅ ፋይል ወይም አቃፊ ይጨምሩ።</string>
+
+    <!-- Duplicate Detection Strings -->
+    <string name="status_ready_duplicate_scan">ፋይሎችን ለመፈተሽ ዝግጁ</string>
+    <string name="btn_configure">አስተካክል</string>
+    <string name="btn_start_scan">ፍተሻ ጀምር</string>
+    <string name="tab_exact">ትክክለኛ</string>
+    <string name="tab_similar">ተቀራራቢ</string>
+    <string name="tab_history">ታሪክ</string>
+    <string name="title_no_duplicates">ተመሳሳይ ፋይል አልተገኘም</string>
+    <string name="desc_no_duplicates">ማህደረ ትውስታዎ ከትርፍ ፋይሎች ንጹህ ነው።</string>
+
+    <!-- Integrity Checker Strings -->
+    <string name="status_ready_integrity">ለ SHA-256 ማረጋገጫ ዝግጁ</string>
+    <string name="btn_verify_integrity">ታማኝነት አረጋግጥ</string>
+    <string name="btn_export_manifest">ላክ</string>
+    <string name="btn_import_manifest">አስመጣ</string>
+    <string name="title_no_baselines">መሰረታዊ መለኪያ የለም</string>
+    <string name="desc_no_baselines">SHA-256 መለኪያ ለመፍጠር ፍተሻ ያካሂዱ።</string>
+
+    <!-- Storage Analytics Strings -->
+    <string name="period_7d">7 ቀናት</string>
+    <string name="period_30d">30 ቀናት</string>
+    <string name="period_90d">90 ቀናት</string>
+    <string name="btn_configure_thresholds">የማስጠንቀቂያ ገደቦችን አስተካክል</string>
+
+    <!-- Settings Strings -->
+    <string name="setting_dark_mode">ጨለማ የደህንነት ገጽታ</string>
+    <string name="setting_dark_mode_desc">ጥቁር ሰማያዊ እና አረንጓዴ ገጽታ ይጠቀሙ</string>
+    <string name="setting_notifications">ማሳወቂያዎች</string>
+    <string name="setting_notifications_desc">የማህደረ ትውስታ ማስጠንቀቂያዎች እና ፍተሻዎች</string>
+    <string name="setting_storage_access">የማህደረ ትውስታ ፍቃድ</string>
+    <string name="setting_storage_access_desc">ፍቃዶችን እና የተገናኙ መሳሪያዎችን ያስተዳድሩ</string>
+    <string name="setting_crypto_engine">የምስጠራ ሞተር</string>
+    <string name="setting_crypto_engine_desc">AES-256-GCM • Argon2id • PBKDF2</string>
+
+    <!-- Common Controls & States -->
     <string name="btn_confirm">አረጋግጥ</string>
     <string name="btn_cancel">ሰርዝ</string>
     <string name="hint_search">ፋይሎችን እና የይለፍ ቃላትን ይፈልጉ&#8230;</string>
+    <string name="hint_password">ዋና የይለፍ ቃል</string>
+    <string name="title_empty_state">ምንም አልተገኘም</string>
+    <string name="desc_empty_state">የፋይል ፍተሻዎች እና ምስጠራዎች እዚህ ይታያሉ።</string>
+    <string name="title_error_state">መረጃ መጫን አልተቻለም</string>
+    <string name="desc_error_state">ፍቃዶችን ያረጋግጡ እና እንደገና ይሞክሩ።</string>
+    <string name="loading_text">በመጫን ላይ&#8230;</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_notifications">ማሳወቂያዎች</string>
+    <string name="cd_warning_icon">ማስጠንቀቂያ</string>
+    <string name="cd_error_icon">ስህተት</string>
+    <string name="cd_selected_file_icon">የተመረጠ ፋይል</string>
+    <string name="cd_password_generator">የይለፍ ቃል አመንጪ</string>
+    <string name="cd_vault_settings">የቮልት ማስተካከያዎች</string>
 </resources>

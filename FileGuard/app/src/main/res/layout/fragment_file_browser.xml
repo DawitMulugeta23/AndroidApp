@@ -67,6 +67,11 @@
 
         </com.google.android.material.appbar.AppBarLayout>
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider" />
+
         <!-- Search Bar Input -->
         <LinearLayout
             android:id="@+id/layout_search_container"
@@ -175,7 +180,7 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_filter_all"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
@@ -183,35 +188,35 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_filter_folders"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Folders" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_filter_images"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Images" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_filter_videos"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Videos" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_filter_documents"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Documents" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_filter_audio"
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Audio" />

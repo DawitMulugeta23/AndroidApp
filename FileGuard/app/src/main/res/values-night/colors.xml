@@ -1,28 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark Theme Color Palette (Default FileGuard Security Theme) -->
+    <!-- Dark Navy & Teal Security Theme Palette (FileGuard Default) -->
     <color name="bg_primary">#0B1220</color>
-    <color name="bg_secondary">#111B2E</color>
-    <color name="surface">#172338</color>
-    <color name="surface_elevated">#1D2B42</color>
+    <color name="bg_secondary">#10192B</color>
+    <color name="surface">#142033</color>
+    <color name="surface_elevated">#1A2840</color>
 
-    <color name="accent_primary">#20C997</color>
+    <color name="accent_primary">#14B8A6</color>
+    <color name="accent_primary_soft">#1F14B8A6</color>
     <color name="accent_secondary">#38BDF8</color>
+    <color name="accent_secondary_soft">#1F38BDF8</color>
+    <color name="on_accent_primary">#071516</color>
 
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#A8B5C7</color>
-    <color name="text_muted">#718096</color>
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_muted">#64748B</color>
 
     <color name="status_success">#22C55E</color>
+    <color name="status_success_soft">#1F22C55E</color>
     <color name="status_warning">#F59E0B</color>
+    <color name="status_warning_soft">#1FF59E0B</color>
     <color name="status_error">#EF4444</color>
-    <color name="divider">#29384E</color>
+    <color name="status_error_soft">#1FEF4444</color>
+    <color name="divider">#24344D</color>
+    <color name="nav_indicator">#2614B8A6</color>
 
     <!-- Legacy / Compatibility Aliases -->
-    <color name="brand_primary">#20C997</color>
-    <color name="brand_primary_variant">#172338</color>
+    <color name="brand_primary">#14B8A6</color>
+    <color name="brand_primary_variant">#142033</color>
     <color name="brand_secondary">#38BDF8</color>
-    <color name="brand_accent">#20C997</color>
+    <color name="brand_accent">#14B8A6</color>
     <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
     <color name="transparent">#00000000</color>

@@ -131,40 +131,62 @@ public class StorageAnalyticsFragment extends BaseFragment {
 
         if (records == null || records.isEmpty()) return;
 
+        float density = getResources().getDisplayMetrics().density;
+        int cardMarginBottom = (int) (12 * density);
+        int cardPadding = (int) (16 * density);
+        int strokeWidth = Math.max(1, (int) density);
+
         for (StorageDeviceDetector.StorageDeviceRecord d : records) {
             MaterialCardView card = new MaterialCardView(requireContext());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, 0, 0, 16);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, cardMarginBottom);
             card.setLayoutParams(lp);
-            card.setCardElevation(2f);
-            card.setRadius(12f);
+            card.setCardBackgroundColor(getResources().getColor(R.color.surface, null));
+            card.setStrokeColor(getResources().getColor(R.color.divider, null));
+            card.setStrokeWidth(strokeWidth);
+            card.setCardElevation(0f);
+            card.setRadius(12 * density);
             card.setClickable(true);
             card.setFocusable(true);
 
             LinearLayout inner = new LinearLayout(requireContext());
             inner.setOrientation(LinearLayout.VERTICAL);
-            inner.setPadding(24, 24, 24, 24);
+            inner.setPadding(cardPadding, cardPadding, cardPadding, cardPadding);
 
             TextView tvName = new TextView(requireContext());
             tvName.setText(d.getVolumeName() + " (" + d.getDeviceType().getLabel() + ")");
-            tvName.setTextAppearance(com.google.android.material.R.style.TextAppearance_MaterialComponents_Subtitle1);
+            tvName.setTextAppearance(R.style.TextAppearance_FileGuard_CardHeading);
             tvName.setTextColor(getResources().getColor(R.color.text_primary, null));
 
             TextView tvStatus = new TextView(requireContext());
-            tvStatus.setText("Status: " + d.getAvailabilityStatus());
-            tvStatus.setTextAppearance(com.google.android.material.R.style.TextAppearance_MaterialComponents_Body2);
-            tvStatus.setTextColor(d.isMounted() ? getResources().getColor(R.color.accent_primary, null) : getResources().getColor(R.color.text_muted, null));
+            tvStatus.setText(d.getAvailabilityStatus());
+            tvStatus.setTextAppearance(R.style.TextAppearance_FileGuard_Caption);
+            tvStatus.setPadding(0, (int) (4 * density), 0, 0);
+            int statusColor = !d.isMounted()
+                    ? R.color.text_muted
+                    : (d.getUsedPercentage() >= 95 ? R.color.status_error
+                    : (d.getUsedPercentage() >= 85 ? R.color.status_warning : R.color.accent_primary));
+            tvStatus.setTextColor(getResources().getColor(statusColor, null));
 
-            ProgressBar progress = new ProgressBar(requireContext(), null, android.R.attr.progressBarStyleHorizontal);
+            com.google.android.material.progressindicator.LinearProgressIndicator progress =
+                    new com.google.android.material.progressindicator.LinearProgressIndicator(requireContext());
             progress.setMax(100);
-            progress.setProgress(d.getUsedPercentage());
-            LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 24);
-            progLp.setMargins(0, 16, 0, 16);
+            progress.setProgress(Math.max(0, Math.min(100, d.getUsedPercentage())));
+            progress.setTrackThickness((int) (8 * density));
+            progress.setTrackCornerRadius((int) (4 * density));
+            progress.setTrackColor(getResources().getColor(R.color.surface_elevated, null));
+            progress.setIndicatorColor(getResources().getColor(statusColor, null));
+            LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            progLp.setMargins(0, (int) (12 * density), 0, (int) (10 * density));
             progress.setLayoutParams(progLp);
 
             TextView tvDetails = new TextView(requireContext());
-            tvDetails.setText("Used: " + d.getFormattedUsed() + " / " + d.getFormattedTotal() + " (" + d.getUsedPercentage() + "% used • Free: " + d.getFormattedFree() + ")");
-            tvDetails.setTextAppearance(com.google.android.material.R.style.TextAppearance_MaterialComponents_Body2);
+            tvDetails.setText(d.getFormattedUsed() + " / " + d.getFormattedTotal()
+                    + "  •  " + d.getUsedPercentage() + "%  •  "
+                    + getString(R.string.storage_free_fmt, d.getFormattedFree()));
+            tvDetails.setTextAppearance(R.style.TextAppearance_FileGuard_Supporting);
             tvDetails.setTextColor(getResources().getColor(R.color.text_secondary, null));
 
             inner.addView(tvName);

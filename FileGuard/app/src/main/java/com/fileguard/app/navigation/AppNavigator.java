@@ -16,7 +16,9 @@ import com.fileguard.app.fragments.RecentFilesFragment;
 import com.fileguard.app.fragments.RecycleBinFragment;
 import com.fileguard.app.fragments.SecurityCenterFragment;
 import com.fileguard.app.fragments.SettingsFragment;
+import com.fileguard.app.fragments.StorageAnalyticsFragment;
 import com.fileguard.app.fragments.StorageAnalyzerFragment;
+import com.fileguard.app.security.fileencryption.CryptoOperationMode;
 import com.fileguard.app.utils.AppLogger;
 
 /**
@@ -80,10 +82,14 @@ public class AppNavigator {
                 return new SecurityCenterFragment();
             case STORAGE_ANALYZER:
                 return new StorageAnalyzerFragment();
+            case STORAGE_ANALYTICS:
+                return new StorageAnalyticsFragment();
             case PRIVATE_VAULT:
                 return new PrivateVaultFragment();
             case FILE_ENCRYPTION:
-                return new FileEncryptionFragment();
+                return FileEncryptionFragment.newInstance(CryptoOperationMode.ENCRYPT, "", "", "", "", 0L, "");
+            case FILE_DECRYPTION:
+                return FileEncryptionFragment.newInstance(CryptoOperationMode.DECRYPT, "", "", "", "", 0L, "");
             case INTEGRITY_CHECKER:
                 return new IntegrityCheckerFragment();
             case RECYCLE_BIN:

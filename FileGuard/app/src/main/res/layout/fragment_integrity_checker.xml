@@ -11,46 +11,54 @@
         android:id="@+id/integrity_toolbar"
         style="@style/Widget.FileGuard.Toolbar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:title="Integrity Checker &amp; Manifest Generator" />
+        android:layout_height="?attr/actionBarSize"
+        app:title="@string/title_integrity_checker" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="@dimen/spacing_medium">
+            android:paddingHorizontal="@dimen/screen_padding_horizontal"
+            android:paddingTop="@dimen/spacing_normal"
+            android:paddingBottom="@dimen/bottom_scroll_padding">
 
             <!-- Summary Stats Card -->
             <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.FileGuard.Card.Elevated"
+                style="@style/Widget.FileGuard.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium">
+                android:layout_marginBottom="@dimen/spacing_normal">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="@dimen/spacing_medium">
+                    android:padding="@dimen/spacing_normal">
 
                     <TextView
-                        style="@style/TextAppearance.FileGuard.SectionHeading"
+                        style="@style/TextAppearance.FileGuard.CardHeading"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Integrity Status Summary" />
+                        android:text="@string/title_integrity_summary" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_medium"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
 
-                        <!-- Verified -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -69,11 +77,11 @@
                                 style="@style/TextAppearance.FileGuard.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="VERIFIED" />
+                                android:layout_marginTop="@dimen/spacing_xxs"
+                                android:text="@string/label_verified" />
 
                         </LinearLayout>
 
-                        <!-- Modified -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -92,11 +100,11 @@
                                 style="@style/TextAppearance.FileGuard.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="MODIFIED" />
+                                android:layout_marginTop="@dimen/spacing_xxs"
+                                android:text="@string/label_modified" />
 
                         </LinearLayout>
 
-                        <!-- Missing/Inaccessible -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -115,7 +123,8 @@
                                 style="@style/TextAppearance.FileGuard.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="ISSUES" />
+                                android:layout_marginTop="@dimen/spacing_xxs"
+                                android:text="@string/label_issues" />
 
                         </LinearLayout>
 
@@ -125,35 +134,46 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Action Controls & Progress Card -->
+            <!-- Action Controls & Progress Card (Responsive 1 + 2 layout) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.FileGuard.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium">
+                android:layout_marginBottom="@dimen/spacing_normal">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="@dimen/spacing_medium">
+                    android:padding="@dimen/spacing_normal">
 
                     <TextView
                         android:id="@+id/tv_integrity_status"
                         style="@style/TextAppearance.FileGuard.Body"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Ready for SHA-256 verification"
+                        android:text="@string/status_ready_integrity"
                         android:textStyle="bold" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/progress_integrity"
+                        style="@style/Widget.FileGuard.LinearProgress"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginVertical="@dimen/spacing_small"
                         android:max="100"
                         android:progress="0"
                         android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_scan_integrity"
+                        style="@style/Widget.FileGuard.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_medium"
+                        android:text="@string/btn_verify_integrity"
+                        app:icon="@drawable/ic_integrity"
+                        app:iconGravity="textStart" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -162,21 +182,13 @@
                         android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_scan_integrity"
-                            style="@style/Widget.FileGuard.Button.Primary"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Verify Integrity" />
-
-                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_export_manifest"
                             style="@style/Widget.FileGuard.Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="@dimen/spacing_xs"
-                            android:text="Export Manifest" />
+                            android:layout_marginEnd="@dimen/spacing_xs"
+                            android:text="@string/btn_export_manifest" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_import_manifest"
@@ -185,7 +197,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:layout_marginStart="@dimen/spacing_xs"
-                            android:text="Import Manifest" />
+                            android:text="@string/btn_import_manifest" />
 
                     </LinearLayout>
 
@@ -212,25 +224,26 @@
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="@dimen/icon_banner"
-                    android:layout_height="@dimen/icon_banner"
+                    android:layout_width="@dimen/icon_large"
+                    android:layout_height="@dimen/icon_large"
                     android:src="@drawable/ic_integrity"
-                    app:tint="@color/accent_primary"
-                    android:contentDescription="Empty state icon" />
+                    app:tint="@color/text_muted"
+                    android:contentDescription="@string/title_no_baselines" />
 
                 <TextView
                     style="@style/TextAppearance.FileGuard.CardHeading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_medium"
-                    android:text="No Baselines Established" />
+                    android:text="@string/title_no_baselines" />
 
                 <TextView
                     style="@style/TextAppearance.FileGuard.Supporting"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_xxs"
-                    android:text="Run a verification scan to establish SHA-256 baselines." />
+                    android:gravity="center"
+                    android:text="@string/desc_no_baselines" />
 
             </LinearLayout>
 

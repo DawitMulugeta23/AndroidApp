@@ -12,47 +12,55 @@
         android:id="@+id/duplicate_toolbar"
         style="@style/Widget.FileGuard.Toolbar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:title="Duplicate &amp; Similarity Detection" />
+        android:layout_height="?attr/actionBarSize"
+        app:title="@string/title_duplicate_scanner" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
 
     <!-- Main Content Area -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="@dimen/spacing_medium">
+            android:paddingHorizontal="@dimen/screen_padding_horizontal"
+            android:paddingTop="@dimen/spacing_normal"
+            android:paddingBottom="@dimen/bottom_scroll_padding">
 
             <!-- Dashboard Summary Card -->
             <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.FileGuard.Card.Elevated"
+                style="@style/Widget.FileGuard.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium">
+                android:layout_marginBottom="@dimen/spacing_normal">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="@dimen/spacing_medium">
+                    android:padding="@dimen/spacing_normal">
 
                     <TextView
-                        style="@style/TextAppearance.FileGuard.SectionHeading"
+                        style="@style/TextAppearance.FileGuard.CardHeading"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Duplicate Storage Summary" />
+                        android:text="@string/title_duplicate_summary" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_medium"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
 
-                        <!-- Stat 1: Reclaimable Storage -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -61,7 +69,7 @@
 
                             <TextView
                                 android:id="@+id/tv_reclaimable_storage"
-                                style="@style/TextAppearance.FileGuard.DisplayHeading"
+                                style="@style/TextAppearance.FileGuard.ScreenTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="0 B"
@@ -71,11 +79,12 @@
                                 style="@style/TextAppearance.FileGuard.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="RECLAIMABLE" />
+                                android:layout_marginTop="@dimen/spacing_xxs"
+                                android:maxLines="2"
+                                android:text="@string/label_reclaimable" />
 
                         </LinearLayout>
 
-                        <!-- Stat 2: Exact Groups -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -93,11 +102,12 @@
                                 style="@style/TextAppearance.FileGuard.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="EXACT GROUPS" />
+                                android:layout_marginTop="@dimen/spacing_xxs"
+                                android:maxLines="2"
+                                android:text="@string/label_exact_groups" />
 
                         </LinearLayout>
 
-                        <!-- Stat 3: Similar Groups -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -109,13 +119,16 @@
                                 style="@style/TextAppearance.FileGuard.ScreenTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="0" />
+                                android:text="0"
+                                android:textColor="@color/accent_secondary" />
 
                             <TextView
                                 style="@style/TextAppearance.FileGuard.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="SIMILAR GROUPS" />
+                                android:layout_marginTop="@dimen/spacing_xxs"
+                                android:maxLines="2"
+                                android:text="@string/label_similar_groups" />
 
                         </LinearLayout>
 
@@ -130,24 +143,25 @@
                 style="@style/Widget.FileGuard.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium">
+                android:layout_marginBottom="@dimen/spacing_normal">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="@dimen/spacing_medium">
+                    android:padding="@dimen/spacing_normal">
 
                     <TextView
                         android:id="@+id/tv_scan_status_text"
                         style="@style/TextAppearance.FileGuard.Body"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Ready to scan candidate files"
+                        android:text="@string/status_ready_duplicate_scan"
                         android:textStyle="bold" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/progress_scan"
+                        style="@style/Widget.FileGuard.LinearProgress"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginVertical="@dimen/spacing_small"
@@ -160,32 +174,35 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_small"
-                        android:orientation="horizontal"
-                        android:gravity="end">
+                        android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_configure_scan"
                             style="@style/Widget.FileGuard.Button.Outlined"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="Configure" />
+                            android:layout_weight="1"
+                            android:layout_marginEnd="@dimen/spacing_xs"
+                            android:text="@string/btn_configure" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_cancel_scan"
                             style="@style/Widget.FileGuard.Button.Secondary"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="@dimen/spacing_small"
-                            android:text="Cancel"
+                            android:layout_weight="1"
+                            android:layout_marginHorizontal="@dimen/spacing_xs"
+                            android:text="@string/btn_cancel"
                             android:visibility="gone" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_start_scan"
                             style="@style/Widget.FileGuard.Button.Primary"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="@dimen/spacing_small"
-                            android:text="Start Scan" />
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/spacing_xs"
+                            android:text="@string/btn_start_scan" />
 
                     </LinearLayout>
 
@@ -200,23 +217,25 @@
                 android:layout_height="wrap_content"
                 android:background="@color/bg_secondary"
                 app:tabIndicatorColor="@color/accent_primary"
+                app:tabIndicatorHeight="3dp"
+                app:tabIndicatorFullWidth="false"
                 app:tabSelectedTextColor="@color/accent_primary"
                 app:tabTextColor="@color/text_secondary">
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Exact Duplicates" />
+                    android:text="@string/tab_exact" />
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Similar Files" />
+                    android:text="@string/tab_similar" />
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Scan History" />
+                    android:text="@string/tab_history" />
 
             </com.google.android.material.tabs.TabLayout>
 
@@ -249,25 +268,26 @@
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="@dimen/icon_banner"
-                    android:layout_height="@dimen/icon_banner"
+                    android:layout_width="@dimen/icon_large"
+                    android:layout_height="@dimen/icon_large"
                     android:src="@drawable/ic_check_circle"
                     app:tint="@color/accent_primary"
-                    android:contentDescription="Empty state check" />
+                    android:contentDescription="@string/title_no_duplicates" />
 
                 <TextView
                     style="@style/TextAppearance.FileGuard.CardHeading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_medium"
-                    android:text="No Duplicates Found" />
+                    android:text="@string/title_no_duplicates" />
 
                 <TextView
                     style="@style/TextAppearance.FileGuard.Supporting"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_xxs"
-                    android:text="Your storage is clean of redundant duplicate files." />
+                    android:gravity="center"
+                    android:text="@string/desc_no_duplicates" />
 
             </LinearLayout>
 

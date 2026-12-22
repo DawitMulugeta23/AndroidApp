@@ -121,6 +121,35 @@ public class MainActivity extends AppCompatActivity {
         return navigator;
     }
 
+    public void selectBottomNavDestination(NavigationDestination destination) {
+        if (bottomNavigationView == null || destination == null) return;
+        int targetId = -1;
+        switch (destination) {
+            case HOME:
+                targetId = R.id.nav_home;
+                break;
+            case FILES:
+                targetId = R.id.nav_files;
+                break;
+            case DUPLICATES:
+                targetId = R.id.nav_duplicates;
+                break;
+            case PASSWORD_HOUSE:
+                targetId = R.id.nav_passwords;
+                break;
+            case SECURITY:
+                targetId = R.id.nav_security;
+                break;
+            default:
+                return;
+        }
+        if (bottomNavigationView.getSelectedItemId() != targetId) {
+            bottomNavigationView.setSelectedItemId(targetId);
+        } else {
+            navigator.navigateTo(destination);
+        }
+    }
+
     private void initArchitectureFoundation() {
         DatabaseHelper.getInstance(this);
         KeyStoreManager keyStoreManager = new KeyStoreManager();
