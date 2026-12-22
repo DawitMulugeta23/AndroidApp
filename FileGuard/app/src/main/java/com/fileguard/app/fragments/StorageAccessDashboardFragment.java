@@ -4,7 +4,10 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -29,7 +32,6 @@ public class StorageAccessDashboardFragment extends BaseFragment {
 
     private TextView tvAccessMode;
     private TextView tvPermissionsStatus;
-    private TextView tvDevicesSummary;
     private TextView tvIndexingSummary;
     private TextView tvScanStatus;
     private LinearProgressIndicator progressDashboard;
@@ -54,6 +56,15 @@ public class StorageAccessDashboardFragment extends BaseFragment {
         viewModel.loadDashboardStatus();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Check permission status when application / fragment resumes
+        if (viewModel != null) {
+            viewModel.loadDashboardStatus();
+        }
+    }
+
     private void initViews(View view) {
         MaterialToolbar toolbar = view.findViewById(R.id.dashboard_toolbar);
         if (toolbar != null) {
@@ -62,7 +73,25 @@ public class StorageAccessDashboardFragment extends BaseFragment {
 
         tvAccessMode = view.findViewById(R.id.tv_access_mode);
         tvPermissionsStatus = view.findViewById(R.id.tv_permissions_status);
-        tvDevicesSummary = view.findViewById(R.id.tv_devices_summary);
+        if (tvPermissionsStatus != null) {
+            tvPermissionsStatus.setOnClickListener(v -> {
+                if (!com.fileguard.app.utils.PermissionManager.hasManageExternalStoragePermission()) {
+                    new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                            .setTitle("Special Storage Access Required")
+                            .setMessage("FileGuard needs 'All Files Access' (MANAGE_EXTERNAL_STORAGE) on Android 11+ to browse and manage all accessible files across internal storage, SD cards, and USB OTG drives directly within the app.\n\nTap 'Proceed' to open Android Settings where you can grant this permission.")
+                            .setPositiveButton("Proceed", (dialog, which) -> {
+                                android.content.Intent intent = com.fileguard.app.utils.PermissionManager.getManageExternalStorageIntent(requireContext());
+                                if (intent != null) {
+                                    startActivity(intent);
+                                }
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                } else {
+                    android.widget.Toast.makeText(requireContext(), "Storage permissions are fully granted.", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
         tvIndexingSummary = view.findViewById(R.id.tv_indexing_summary);
         tvScanStatus = view.findViewById(R.id.tv_scan_status);
         progressDashboard = view.findViewById(R.id.progress_dashboard);
@@ -88,16 +117,60 @@ public class StorageAccessDashboardFragment extends BaseFragment {
                         " • Manage Storage: " + (status.isManageExternalStorageGranted() ? "Granted" : "Denied"));
             }
 
-            if (tvDevicesSummary != null) {
+            ViewGroup devicesContainer = requireView().findViewById(R.id.layout_storage_devices_container);
+            if (devicesContainer != null) {
+                devicesContainer.removeAllViews();
                 List<StorageDeviceDetector.StorageDeviceRecord> devices = status.getConnectedDevices();
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < devices.size(); i++) {
-                    StorageDeviceDetector.StorageDeviceRecord d = devices.get(i);
-                    sb.append(d.getVolumeName()).append(" (").append(d.getDeviceType().getLabel()).append("): ")
-                            .append(d.isMounted() ? "Mounted" : "Unmounted");
-                    if (i < devices.size() - 1) sb.append(" • ");
+                for (StorageDeviceDetector.StorageDeviceRecord d : devices) {
+                    com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(requireContext());
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    lp.setMargins(0, 0, 0, 16);
+                    card.setLayoutParams(lp);
+                    card.setCardElevation(2f);
+                    card.setRadius(12f);
+                    card.setClickable(true);
+                    card.setFocusable(true);
+
+                    LinearLayout inner = new LinearLayout(requireContext());
+                    inner.setOrientation(LinearLayout.VERTICAL);
+                    inner.setPadding(24, 24, 24, 24);
+
+                    TextView tvTitle = new TextView(requireContext());
+                    tvTitle.setText(d.getVolumeName() + " (" + d.getDeviceType().getLabel() + ")");
+                    tvTitle.setTextAppearance(com.google.android.material.R.style.TextAppearance_MaterialComponents_Subtitle1);
+                    tvTitle.setTextColor(getResources().getColor(R.color.text_primary, null));
+
+                    TextView tvMeta = new TextView(requireContext());
+                    tvMeta.setText("Status: " + d.getAvailabilityStatus() + "\nCapacity: " + d.getFormattedUsed() + " / " + d.getFormattedTotal() + " (" + d.getUsedPercentage() + "% used)");
+                    tvMeta.setTextAppearance(com.google.android.material.R.style.TextAppearance_MaterialComponents_Body2);
+                    tvMeta.setTextColor(getResources().getColor(R.color.text_secondary, null));
+                    tvMeta.setPadding(0, 8, 0, 0);
+
+                    inner.addView(tvTitle);
+                    inner.addView(tvMeta);
+                    card.addView(inner);
+
+                    card.setOnClickListener(v -> {
+                        if (d.isBrowseable() && !d.getMountPath().isEmpty()) {
+                            FileBrowserFragment browserFragment = new FileBrowserFragment();
+                            Bundle b = new Bundle();
+                            b.putString("target_dir", d.getMountPath());
+                            browserFragment.setArguments(b);
+                            requireActivity().getSupportFragmentManager().beginTransaction()
+                                    .replace(R.id.fragment_container, browserFragment, "FILES")
+                                    .addToBackStack("FILES")
+                                    .commit();
+                        } else {
+                            new MaterialAlertDialogBuilder(requireContext())
+                                    .setTitle("Volume Unavailable")
+                                    .setMessage("Storage volume '" + d.getVolumeName() + "' is currently unavailable or restricted.\nStatus: " + d.getAvailabilityStatus())
+                                    .setPositiveButton("OK", null)
+                                    .show();
+                        }
+                    });
+
+                    devicesContainer.addView(card);
                 }
-                tvDevicesSummary.setText(sb.toString());
             }
 
             if (tvIndexingSummary != null) {

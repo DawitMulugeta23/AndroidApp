@@ -11,303 +11,156 @@
         android:id="@+id/encryption_toolbar"
         style="@style/Widget.FileGuard.Toolbar"
         android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:navigationIcon="@drawable/ic_arrow_back"
+        app:title="Encryption" />
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tab_layout_encryption"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:title="File Encryption (AES-256-GCM)" />
+        android:background="@color/bg_secondary"
+        app:tabIndicatorColor="@color/accent_primary"
+        app:tabSelectedTextColor="@color/accent_primary"
+        app:tabTextColor="@color/text_secondary">
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Encryption" />
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Decryption" />
+
+    </com.google.android.material.tabs.TabLayout>
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="@dimen/spacing_medium">
+            android:padding="@dimen/screen_padding_horizontal">
 
-            <!-- Security Banner Card -->
+            <!-- Selected File Information Card -->
             <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.FileGuard.Card.Security"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/spacing_medium">
-
-                    <TextView
-                        style="@style/TextAppearance.FileGuard.CardHeading"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="AES-256-GCM Stream Protection"
-                        android:textColor="@color/accent_primary" />
-
-                    <TextView
-                        style="@style/TextAppearance.FileGuard.Supporting"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xxs"
-                        android:text="PBKDF2-HMAC-SHA-256 (100k iterations) • 128-bit Authentication Tag • Nonce uniqueness per operation." />
-
-                </LinearLayout>
-
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Progress & Status Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/card_crypto_progress"
+                android:id="@+id/card_selected_file"
                 style="@style/Widget.FileGuard.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium"
-                android:visibility="gone">
+                android:layout_marginTop="@dimen/spacing_small"
+                android:layout_marginBottom="@dimen/spacing_large">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="@dimen/spacing_medium">
+                    android:padding="@dimen/spacing_large">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:id="@+id/iv_selected_file_icon"
+                            android:layout_width="@dimen/icon_medium"
+                            android:layout_height="@dimen/icon_medium"
+                            android:src="@drawable/ic_files"
+                            app:tint="@color/accent_primary"
+                            android:contentDescription="Selected file icon" />
+
+                        <TextView
+                            android:id="@+id/tv_selected_file_label"
+                            style="@style/TextAppearance.FileGuard.Label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="@dimen/spacing_medium"
+                            android:text="SELECTED FILE" />
+
+                        <TextView
+                            android:id="@+id/tv_workflow_state"
+                            style="@style/TextAppearance.FileGuard.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_status_chip"
+                            android:paddingHorizontal="@dimen/spacing_small"
+                            android:paddingVertical="@dimen/spacing_xxs"
+                            android:text="No file selected"
+                            android:textColor="@color/text_secondary" />
+
+                    </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tv_crypto_status"
-                        style="@style/TextAppearance.FileGuard.Body"
+                        android:id="@+id/tv_selected_file_name"
+                        style="@style/TextAppearance.FileGuard.CardHeading"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Processing operation..."
-                        android:textStyle="bold" />
+                        android:layout_marginTop="@dimen/spacing_medium"
+                        android:ellipsize="middle"
+                        android:maxLines="2"
+                        android:text="No file selected" />
 
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/progress_crypto"
+                    <TextView
+                        android:id="@+id/tv_selected_file_location"
+                        style="@style/TextAppearance.FileGuard.Supporting"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginVertical="@dimen/spacing_small"
-                        android:max="100"
-                        android:progress="0" />
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:ellipsize="middle"
+                        android:maxLines="3"
+                        android:text="Tap Select File to choose one file using FileGuard." />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_cancel_crypto"
-                        style="@style/Widget.FileGuard.Button.Secondary"
-                        android:layout_width="wrap_content"
+                    <TextView
+                        android:id="@+id/tv_selected_file_meta"
+                        style="@style/TextAppearance.FileGuard.Caption"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="end"
-                        android:text="Cancel" />
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:visibility="gone" />
 
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Tabs -->
-            <com.google.android.material.tabs.TabLayout
-                android:id="@+id/tab_layout_encryption"
+            <!-- Status message line -->
+            <TextView
+                android:id="@+id/tv_crypto_status"
+                style="@style/TextAppearance.FileGuard.Supporting"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@color/bg_secondary"
-                app:tabIndicatorColor="@color/accent_primary"
-                app:tabSelectedTextColor="@color/accent_primary"
-                app:tabTextColor="@color/text_secondary">
+                android:layout_marginBottom="@dimen/spacing_normal"
+                android:gravity="center"
+                android:text="No file selected" />
 
-                <com.google.android.material.tabs.TabItem
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Encrypt File" />
+            <!-- Primary Action Button 1: Select File -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_select_file"
+                style="@style/Widget.FileGuard.Button.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Select File"
+                app:icon="@drawable/ic_folder"
+                app:iconGravity="textStart" />
 
-                <com.google.android.material.tabs.TabItem
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Decrypt File" />
-
-                <com.google.android.material.tabs.TabItem
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="History Log" />
-
-            </com.google.android.material.tabs.TabLayout>
-
-            <!-- ENCRYPT CONTAINER -->
-            <LinearLayout
-                android:id="@+id/container_encrypt_panel"
+            <!-- Primary Action Button 2: Encrypt / Decrypt -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_primary_action"
+                style="@style/Widget.FileGuard.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_medium"
-                android:orientation="vertical">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_encrypt_source"
-                    style="@style/Widget.FileGuard.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Select File to Encrypt" />
-
-                <TextView
-                    android:id="@+id/tv_encrypt_source_file"
-                    style="@style/TextAppearance.FileGuard.Supporting"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_xxs"
-                    android:text="No file selected" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_encrypt_dest"
-                    style="@style/Widget.FileGuard.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_small"
-                    android:text="Select Output Destination" />
-
-                <TextView
-                    android:id="@+id/tv_encrypt_dest_folder"
-                    style="@style/TextAppearance.FileGuard.Supporting"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_xxs"
-                    android:text="No destination selected" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_encrypt_password"
-                    style="@style/Widget.FileGuard.TextInputLayout"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_medium"
-                    android:hint="Encryption Password"
-                    app:passwordToggleEnabled="true">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/et_encrypt_password"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textPassword" />
-
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_encrypt_confirm_password"
-                    style="@style/Widget.FileGuard.TextInputLayout"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_small"
-                    android:hint="Confirm Encryption Password"
-                    app:passwordToggleEnabled="true">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/et_encrypt_confirm_password"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textPassword" />
-
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_small"
-                    android:orientation="horizontal"
-                    android:gravity="end">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_generate_password"
-                        style="@style/Widget.FileGuard.Button.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Generate Strong Password" />
-
-                </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_do_encrypt"
-                    style="@style/Widget.FileGuard.Button.Primary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_medium"
-                    android:text="Encrypt File (.fgenc)" />
-
-            </LinearLayout>
-
-            <!-- DECRYPT CONTAINER -->
-            <LinearLayout
-                android:id="@+id/container_decrypt_panel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_medium"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_decrypt_source"
-                    style="@style/Widget.FileGuard.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Select Encrypted File (.fgenc)" />
-
-                <TextView
-                    android:id="@+id/tv_decrypt_source_file"
-                    style="@style/TextAppearance.FileGuard.Supporting"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_xxs"
-                    android:text="No file selected" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_select_decrypt_dest"
-                    style="@style/Widget.FileGuard.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_small"
-                    android:text="Select Output Destination" />
-
-                <TextView
-                    android:id="@+id/tv_decrypt_dest_folder"
-                    style="@style/TextAppearance.FileGuard.Supporting"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_xxs"
-                    android:text="No destination selected" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_decrypt_password"
-                    style="@style/Widget.FileGuard.TextInputLayout"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_medium"
-                    android:hint="Decryption Password"
-                    app:passwordToggleEnabled="true">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/et_decrypt_password"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textPassword" />
-
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_do_decrypt"
-                    style="@style/Widget.FileGuard.Button.Primary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_medium"
-                    android:text="Decrypt &amp; Authenticate File" />
-
-            </LinearLayout>
-
-            <!-- HISTORY CONTAINER -->
-            <LinearLayout
-                android:id="@+id/container_history_panel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_medium"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rv_encryption_history"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false" />
-
-            </LinearLayout>
+                android:text="Encrypt"
+                app:icon="@drawable/ic_encrypt"
+                app:iconGravity="textStart" />
 
         </LinearLayout>
 

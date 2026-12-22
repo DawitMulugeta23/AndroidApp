@@ -7,8 +7,8 @@ import java.io.File;
 import java.util.Locale;
 
 /**
- * Queries hardware storage statistics using StatFs API.
- * Provides accurate total, used, and free storage byte calculations.
+ * Queries hardware storage statistics using StatFs API on primary external storage directory.
+ * Provides accurate total, used, and free storage byte calculations matching system settings.
  */
 public class StorageStatsHelper {
 
@@ -32,7 +32,10 @@ public class StorageStatsHelper {
 
     public static StorageInfo getDeviceStorageInfo() {
         try {
-            File path = Environment.getDataDirectory();
+            File path = Environment.getExternalStorageDirectory();
+            if (path == null || !path.exists()) {
+                path = Environment.getDataDirectory();
+            }
             StatFs stat = new StatFs(path.getPath());
             long blockSize = stat.getBlockSizeLong();
             long totalBlocks = stat.getBlockCountLong();

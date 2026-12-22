@@ -139,7 +139,7 @@ public class StorageHistoryRepository {
                 }
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error fetching storage history for period: " + days, t -> AppLogger.e(TAG, "Error", t));
+            AppLogger.e(TAG, "Error fetching storage history for period: " + days, e);
         }
         return history;
     }

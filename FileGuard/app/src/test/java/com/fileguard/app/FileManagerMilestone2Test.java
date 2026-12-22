@@ -1,7 +1,6 @@
 package com.fileguard.app;
 
 import com.fileguard.app.models.FileItem;
-import com.fileguard.app.models.FileSortOption;
 
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -11,8 +10,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -52,8 +49,10 @@ public class FileManagerMilestone2Test {
         File root = tempFolder.newFolder("hidden_root");
         File normalFile = new File(root, "document.pdf");
         File hiddenFile = new File(root, ".secret_config");
-        normalFile.createNewFile();
-        hiddenFile.createNewFile();
+        boolean createdNormal = normalFile.createNewFile();
+        boolean createdHidden = hiddenFile.createNewFile();
+        assertTrue(createdNormal);
+        assertTrue(createdHidden);
 
         File[] files = root.listFiles();
         assertNotNull(files);
@@ -81,8 +80,7 @@ public class FileManagerMilestone2Test {
         items.add(new FileItem("2", "a_file.txt", null, "/path/a", 100L, "text/plain", 2000L, false));
         items.add(new FileItem("3", "folder_b", null, "/path/b", 0L, "inode/directory", 1500L, true));
 
-        // Sort by name ascending (folders first convention handled in comparator if desired)
-        Collections.sort(items, (o1, o2) -> {
+        items.sort((o1, o2) -> {
             if (o1.isDirectory() && !o2.isDirectory()) return -1;
             if (!o1.isDirectory() && o2.isDirectory()) return 1;
             return o1.getName().compareToIgnoreCase(o2.getName());

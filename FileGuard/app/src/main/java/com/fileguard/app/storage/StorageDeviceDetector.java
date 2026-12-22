@@ -46,9 +46,12 @@ public class StorageDeviceDetector {
         private final int usedPercentage;
         private final boolean mounted;
         private final String mountPath;
+        private final boolean browseable;
+        private final String availabilityStatus;
 
         public StorageDeviceRecord(String volumeId, String volumeName, StorageDeviceType deviceType,
-                                   long totalBytes, long freeBytes, boolean mounted, String mountPath) {
+                                   long totalBytes, long freeBytes, boolean mounted, String mountPath,
+                                   boolean browseable, String availabilityStatus) {
             this.volumeId = volumeId != null ? volumeId : "vol_unknown";
             this.volumeName = volumeName != null ? volumeName : "Storage";
             this.deviceType = deviceType != null ? deviceType : StorageDeviceType.INTERNAL;
@@ -58,6 +61,8 @@ public class StorageDeviceDetector {
             this.usedPercentage = totalBytes > 0 ? (int) ((usedBytes * 100) / totalBytes) : 0;
             this.mounted = mounted;
             this.mountPath = mountPath != null ? mountPath : "";
+            this.browseable = browseable;
+            this.availabilityStatus = availabilityStatus != null ? availabilityStatus : (mounted ? "Mounted and Accessible" : "Unmounted or Disconnected");
         }
 
         public String getVolumeId() {
@@ -96,6 +101,14 @@ public class StorageDeviceDetector {
             return mountPath;
         }
 
+        public boolean isBrowseable() {
+            return browseable;
+        }
+
+        public String getAvailabilityStatus() {
+            return availabilityStatus;
+        }
+
         public String getFormattedTotal() {
             return StorageStatsHelper.formatBytes(totalBytes);
         }
@@ -115,7 +128,7 @@ public class StorageDeviceDetector {
 
         // 1. Detect Primary Internal Shared Storage
         try {
-            File internalFile = Environment.getDataDirectory();
+            File internalFile = Environment.getExternalStorageDirectory();
             StatFs stat = new StatFs(internalFile.getPath());
             long total = stat.getTotalBytes();
             long free = stat.getAvailableBytes();
@@ -127,7 +140,9 @@ public class StorageDeviceDetector {
                     total,
                     free,
                     true,
-                    internalFile.getAbsolutePath()
+                    internalFile.getAbsolutePath(),
+                    true,
+                    "Mounted and Accessible"
             ));
         } catch (Exception e) {
             AppLogger.e(TAG, "Error detecting internal storage", e);
@@ -142,7 +157,6 @@ public class StorageDeviceDetector {
                     if (vol == null) continue;
 
                     boolean isPrimary = vol.isPrimary();
-                    boolean isRemovable = vol.isRemovable();
                     String state = vol.getState();
                     boolean isMounted = Environment.MEDIA_MOUNTED.equals(state);
 
@@ -156,19 +170,27 @@ public class StorageDeviceDetector {
                         }
 
                         long total = 0, free = 0;
+                        String mountPath = "";
+                        boolean browseable = false;
+                        String availability = isMounted ? "Mounted and Accessible" : "Unmounted or Disconnected";
+
                         try {
-                            File[] extDirs = context.getExternalFilesDirs(null);
-                            if (extDirs != null) {
-                                for (File f : extDirs) {
-                                    if (f != null && isRemovable) {
-                                        StatFs stat = new StatFs(f.getPath());
+                            File directory = vol.getDirectory();
+                            if (directory != null) {
+                                mountPath = directory.getAbsolutePath();
+                                if (isMounted) {
+                                    if (directory.exists() && directory.canRead()) {
+                                        browseable = true;
+                                        StatFs stat = new StatFs(directory.getPath());
                                         total = stat.getTotalBytes();
                                         free = stat.getAvailableBytes();
-                                        break;
+                                    } else {
+                                        availability = "Mounted but Access Restricted";
                                     }
                                 }
                             }
                         } catch (Exception ignored) {
+                            availability = "Unavailable / Error reading volume";
                         }
 
                         devices.add(new StorageDeviceRecord(
@@ -178,7 +200,9 @@ public class StorageDeviceDetector {
                                 total,
                                 free,
                                 isMounted,
-                                ""
+                                mountPath,
+                                browseable,
+                                availability
                         ));
                     }
                 }

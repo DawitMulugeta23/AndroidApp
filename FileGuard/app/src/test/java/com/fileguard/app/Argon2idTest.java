@@ -54,13 +54,7 @@ public class Argon2idTest {
 
         assertNotNull(key1);
         assertNotNull(key2);
-        boolean identical = true;
-        for (int i = 0; i < key1.getEncoded().length; i++) {
-            if (key1.getEncoded()[i] != key2.getEncoded()[i]) {
-                identical = false;
-                break;
-            }
-        }
+        boolean identical = java.util.Arrays.equals(key1.getEncoded(), key2.getEncoded());
         assertFalse(identical);
     }
 
@@ -110,20 +104,17 @@ public class Argon2idTest {
 
     @Test
     public void testLegacyPbkdf2CompatibilityDecryption() throws Exception {
-        // Manually build a legacy PBKDF2 encrypted payload
         String plaintext = "Legacy PBKDF2 File Decryption Compatibility Test";
         byte[] plainBytes = plaintext.getBytes(StandardCharsets.UTF_8);
         char[] password = "LegacyPassword999!".toCharArray();
         byte[] salt = FileKeyDerivationManager.generateSalt();
         byte[] iv = new byte[12];
 
-        // Serialize header with KDF_PBKDF2_HMAC_SHA256 (ID = 1)
         FileEncryptionMetadata legacyHeader = new FileEncryptionMetadata(
                 100000, salt, iv, "legacy.txt", "text/plain"
         );
         byte[] headerBytes = legacyHeader.serializeHeader();
 
-        // Encrypt body using PBKDF2 key
         javax.crypto.SecretKey key = FileKeyDerivationManager.deriveKey(password, salt, FileKeyDerivationManager.KDF_PBKDF2_HMAC_SHA256, 100000, 0, 0);
         javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
         javax.crypto.spec.GCMParameterSpec gcmSpec = new javax.crypto.spec.GCMParameterSpec(128, iv);

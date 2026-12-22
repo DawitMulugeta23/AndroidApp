@@ -144,6 +144,60 @@ public class FileOperationService {
         return null;
     }
 
+    public static boolean copyRecursive(Context context, Uri sourceUri, Uri destFolderUri, String targetName) {
+        if (context == null || sourceUri == null || destFolderUri == null) return false;
+        try {
+            DocumentFile sourceDoc = DocumentFile.fromSingleUri(context, sourceUri);
+            if (sourceDoc == null || !sourceDoc.exists()) {
+                sourceDoc = DocumentFile.fromTreeUri(context, sourceUri);
+            }
+            if (sourceDoc == null || !sourceDoc.exists()) return false;
+
+            DocumentFile destDir = DocumentFile.fromTreeUri(context, destFolderUri);
+            if (destDir == null || !destDir.canWrite()) return false;
+
+            String name = targetName != null && !targetName.isEmpty() ? targetName : (sourceDoc.getName() != null ? sourceDoc.getName() : "folder");
+
+            if (!sourceDoc.isDirectory()) {
+                return copyFile(context, sourceUri, destFolderUri, name);
+            }
+
+            DocumentFile newDir = destDir.createDirectory(name);
+            if (newDir == null) return false;
+
+            DocumentFile[] children = sourceDoc.listFiles();
+            if (children != null) {
+                for (DocumentFile child : children) {
+                    if (child == null) continue;
+                    if (child.isDirectory()) {
+                        copyRecursive(context, child.getUri(), newDir.getUri(), child.getName());
+                    } else {
+                        copyFile(context, child.getUri(), newDir.getUri(), child.getName());
+                    }
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error in recursive copy", e);
+            return false;
+        }
+    }
+
+    public static boolean moveRecursive(Context context, Uri sourceUri, Uri destFolderUri, String targetName) {
+        boolean copied = copyRecursive(context, sourceUri, destFolderUri, targetName);
+        if (copied) {
+            return deleteFile(context, sourceUri);
+        }
+        return false;
+    }
+
+    public static boolean deleteToRecycleBin(Context context, FileItem item) {
+        if (context == null || item == null || item.getUri() == null) return false;
+        return com.fileguard.app.recyclebin.RecycleBinService.moveToRecycleBin(
+                context, item.getUri(), item.getName(), item.getSize()
+        );
+    }
+
     public static FileMetadata inspectMetadata(Context context, FileItem item) {
         if (context == null || item == null) return null;
 

@@ -5,110 +5,278 @@ import android.net.Uri;
 
 import androidx.documentfile.provider.DocumentFile;
 
-import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.utils.AppLogger;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Service manager executing end-to-end file decryption workflow via Storage Access Framework,
- * securely enforcing the FileGuard Staging Safety Rule for AES-GCM verification.
+ * Service manager executing end-to-end file decryption workflow for both
+ * internal browser filesystem paths (file://) and Storage Access Framework (content://).
+ *
+ * Enforces the FileGuard Staging Safety Rule:
+ *   1. Parse and validate the actual .fgenc binary header (never trust file extensions).
+ *   2. Decrypt into a private temporary staging file in cache storage.
+ *   3. Verify AES-256-GCM authentication tag completely BEFORE exposing plaintext.
+ *   4. Publish verified plaintext only after destination confirmation.
+ *   5. Always clean incomplete outputs and staging files on failure or cancellation.
+ *   6. Never delete the original encrypted source file.
  */
 public class FileDecryptionManager {
 
     private static final String TAG = "FileDecryptionManager";
 
-    public static DecryptionResult decryptFile(Context context, Uri sourceUri, Uri destinationFolderUri,
-                                               char[] password, AtomicBoolean cancelFlag, FileCryptoEngine.ProgressListener listener) {
+    /**
+     * Stage 1: Authenticates the encrypted source file header and AES-256-GCM tag
+     * using the supplied password, storing verified plaintext in a private temp file.
+     * Does NOT publish plaintext to any user-visible location.
+     */
+    public static DecryptionStageResult stageAndAuthenticate(Context context, Uri sourceUri,
+                                                             char[] password, AtomicBoolean cancelFlag,
+                                                             FileCryptoEngine.ProgressListener listener) {
         long startTime = System.currentTimeMillis();
-        if (context == null || sourceUri == null || destinationFolderUri == null || password == null) {
-            return new DecryptionResult(false, null, "", "", 0, 0, "Invalid input parameters");
+        if (context == null || sourceUri == null || password == null || password.length == 0) {
+            return new DecryptionStageResult(false, false, null, "", 0, "", "", 0, 0, "Invalid input parameters or empty password.");
         }
 
-        FileEncryptionRepository repository = new FileEncryptionRepositoryImpl(DatabaseHelper.getInstance(context));
-        String sourceName = "file.fgenc";
+        FileEncryptionRepository repository = FileEncryptionManager.getRepositorySafe(context);
+        String sourceName = "file";
         long sourceSize = 0;
         File tempStagingFile = null;
 
         try {
-            DocumentFile sourceDoc = DocumentFile.fromSingleUri(context, sourceUri);
-            if (sourceDoc != null) {
-                if (sourceDoc.getName() != null) sourceName = sourceDoc.getName();
-                sourceSize = sourceDoc.length();
-            }
-
-            DocumentFile destDir = DocumentFile.fromTreeUri(context, destinationFolderUri);
-            if (destDir == null || !destDir.canWrite()) {
-                repository.logOperation(sourceName, "", "DECRYPT", sourceSize, "AES-256-GCM", 1, "FAILED", startTime, System.currentTimeMillis(), "Cannot write to destination directory");
-                return new DecryptionResult(false, null, sourceName, "", 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder");
-            }
-
-            // STAGING SAFETY RULE: Decrypt into a private temp file first to verify GCM Tag authentication
-            tempStagingFile = new File(context.getCacheDir(), "decrypt_stage_" + System.currentTimeMillis() + ".tmp");
-            EncryptionResult encResult; // We use EncryptionResult temporarily
-
-            try (InputStream in = context.getContentResolver().openInputStream(sourceUri);
-                 OutputStream tempOut = context.getContentResolver().openOutputStream(Uri.fromFile(tempStagingFile))) {
-
-                if (in == null || tempOut == null) {
-                    return new DecryptionResult(false, null, sourceName, "", 0, System.currentTimeMillis() - startTime, "Failed to open input or staging stream");
+            if (FileEncryptionManager.isFileUri(sourceUri)) {
+                File sourceFile = new File(sourceUri.getPath());
+                if (!sourceFile.exists() || !sourceFile.canRead()) {
+                    FileEncryptionManager.logSafe(repository, sourceFile.getName(), "", "DECRYPT", 0, "FAILED", startTime, "Source file unavailable or unreadable");
+                    return new DecryptionStageResult(false, false, null, sourceFile.getName(), 0, "", "", 0, System.currentTimeMillis() - startTime, "Selected file cannot be read.");
                 }
-                
-                encResult = FileCryptoEngine.decrypt(context, in, tempOut, sourceSize, password, cancelFlag, listener);
-            }
-
-            // If Authentication tag fails (e.g. invalid password or modified ciphertext), abort and clear temp file!
-            if (encResult == null || !encResult.isSuccess()) {
-                cleanTemp(tempStagingFile);
-                String msg = encResult != null ? encResult.getErrorMessage() : "Decryption failed";
-                repository.logOperation(sourceName, "", "DECRYPT", sourceSize, "AES-256-GCM", 1, "FAILED", startTime, System.currentTimeMillis(), msg);
-                return new DecryptionResult(false, null, sourceName, "", 0, System.currentTimeMillis() - startTime, msg);
-            }
-
-            // Authentication Passed. Copy temp plaintext to target SAF directory.
-            String targetFileName = encResult.getOriginalFilename();
-            if (targetFileName == null || targetFileName.isEmpty()) {
-                targetFileName = sourceName.replace(".fgenc", "");
-                if (targetFileName.equals(sourceName)) targetFileName = "decrypted_" + sourceName;
-            }
-
-            DocumentFile destFile = destDir.createFile("application/octet-stream", targetFileName);
-            if (destFile == null) {
-                cleanTemp(tempStagingFile);
-                return new DecryptionResult(false, null, targetFileName, "", 0, System.currentTimeMillis() - startTime, "Failed to create destination file");
-            }
-
-            try (InputStream tempIn = new FileInputStream(tempStagingFile);
-                 OutputStream finalOut = context.getContentResolver().openOutputStream(destFile.getUri())) {
-
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = tempIn.read(buffer)) != -1) {
-                    finalOut.write(buffer, 0, read);
+                if (sourceFile.isDirectory()) {
+                    FileEncryptionManager.logSafe(repository, sourceFile.getName(), "", "DECRYPT", 0, "FAILED", startTime, "Folders cannot be decrypted directly");
+                    return new DecryptionStageResult(false, false, null, sourceFile.getName(), 0, "", "", 0, System.currentTimeMillis() - startTime, "Folders cannot be selected. Please choose a single file.");
                 }
-                finalOut.flush();
+                sourceName = sourceFile.getName();
+                sourceSize = sourceFile.length();
+            } else {
+                DocumentFile sourceDoc = DocumentFile.fromSingleUri(context, sourceUri);
+                if (sourceDoc != null) {
+                    if (sourceDoc.isDirectory()) {
+                        return new DecryptionStageResult(false, false, null, sourceDoc.getName(), 0, "", "", 0, System.currentTimeMillis() - startTime, "Folders cannot be selected. Please choose a single file.");
+                    }
+                    if (sourceDoc.getName() != null) sourceName = sourceDoc.getName();
+                    sourceSize = sourceDoc.length();
+                }
             }
 
-            cleanTemp(tempStagingFile);
-            repository.logOperation(sourceName, targetFileName, "DECRYPT", sourceSize, "AES-256-GCM", 1, "SUCCESS", startTime, System.currentTimeMillis(), null);
+            File cacheDir = context.getCacheDir() != null ? context.getCacheDir() : new File(System.getProperty("java.io.tmpdir", "."));
+            tempStagingFile = File.createTempFile("decrypt_stage_", ".tmp", cacheDir);
+            DecryptionResult decResult;
 
-            return new DecryptionResult(true, destFile.getUri(), targetFileName, "", encResult.getEncryptedSizeBytes(), encResult.getDurationMillis(), null);
+            try (InputStream in = FileEncryptionManager.openInputStream(context, sourceUri);
+                 OutputStream tempOut = new FileOutputStream(tempStagingFile)) {
+                if (in == null) {
+                    cleanTemp(tempStagingFile);
+                    FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "FAILED", startTime, "Cannot open input stream");
+                    return new DecryptionStageResult(false, false, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime, "Failed to open source file stream.");
+                }
+
+                decResult = FileCryptoEngine.decrypt(context, in, tempOut, sourceSize, password, cancelFlag, listener);
+            }
+
+            if (cancelFlag != null && cancelFlag.get()) {
+                cleanTemp(tempStagingFile);
+                FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "CANCELLED", startTime, "Decryption cancelled by user");
+                return new DecryptionStageResult(false, true, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime, "Decryption cancelled by user.");
+            }
+
+            if (decResult == null || !decResult.isSuccess()) {
+                cleanTemp(tempStagingFile);
+                String msg = decResult != null && !decResult.getErrorMessage().isEmpty()
+                        ? decResult.getErrorMessage()
+                        : "Authentication failed: incorrect password or invalid encrypted file.";
+                FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "FAILED", startTime, msg);
+                return new DecryptionStageResult(false, false, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime, msg);
+            }
+
+            String proposedName = CryptoWorkflowHelper.buildProposedDecryptedFileName(
+                    decResult.getOriginalFilename(), sourceName, null
+            );
+
+            return new DecryptionStageResult(
+                    true,
+                    false,
+                    tempStagingFile,
+                    sourceName,
+                    sourceSize,
+                    proposedName,
+                    decResult.getOriginalMimeType(),
+                    decResult.getDecryptedSizeBytes(),
+                    decResult.getDurationMillis(),
+                    null
+            );
 
         } catch (Exception e) {
             cleanTemp(tempStagingFile);
-            AppLogger.e(TAG, "File decryption failed", e);
-            repository.logOperation(sourceName, "", "DECRYPT", sourceSize, "AES-256-GCM", 1, "FAILED", startTime, System.currentTimeMillis(), e.getMessage());
-            return new DecryptionResult(false, null, sourceName, "", 0, System.currentTimeMillis() - startTime, "Error: " + e.getMessage());
+            AppLogger.e(TAG, "File decryption staging failed", e);
+            FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "FAILED", startTime, e.getMessage());
+            return new DecryptionStageResult(false, false, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime, "Error: " + e.getMessage());
         }
     }
 
-    private static void cleanTemp(File tempFile) {
-        if (tempFile != null && tempFile.exists()) {
-            tempFile.delete();
+    /**
+     * Stage 2: Publishes a previously authenticated private staging file to the confirmed
+     * destination folder (file:// or content:// SAF tree).
+     * Never silently overwrites an existing file unless overwriteExisting is true.
+     * Note: If overwrite conflict prevents publishing, the staging file is retained so the
+     * user can Rename or choose another destination without re-entering their password.
+     */
+    public static DecryptionResult publishStagedDecryption(Context context,
+                                                           DecryptionStageResult stageResult,
+                                                           Uri destinationFolderUri,
+                                                           String customOutputName,
+                                                           boolean overwriteExisting,
+                                                           AtomicBoolean cancelFlag) {
+        long startTime = System.currentTimeMillis();
+        if (context == null || stageResult == null || !stageResult.isSuccess() || stageResult.getStagedFile() == null || destinationFolderUri == null) {
+            return new DecryptionResult(false, null, "", "", 0, 0, "No verified decryption data available.");
         }
+
+        File stagedFile = stageResult.getStagedFile();
+        if (!stagedFile.exists()) {
+            return new DecryptionResult(false, null, "", "", 0, 0, "Temporary verified file is no longer available.");
+        }
+
+        FileEncryptionRepository repository = FileEncryptionManager.getRepositorySafe(context);
+        String sourceName = stageResult.getSourceName();
+        long sourceSize = stageResult.getSourceSizeBytes();
+        String targetFileName = CryptoWorkflowHelper.buildProposedDecryptedFileName(
+                stageResult.getOriginalFilename(), sourceName, customOutputName
+        );
+
+        File siblingPartFile = null;
+        DocumentFile createdSafFile = null;
+
+        try {
+            if (FileEncryptionManager.isFileUri(destinationFolderUri)) {
+                File destDir = new File(destinationFolderUri.getPath());
+                if (!destDir.exists() || !destDir.isDirectory() || !destDir.canWrite()) {
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder.");
+                }
+
+                File targetFile = new File(destDir, targetFileName);
+                if (targetFile.exists() && !overwriteExisting) {
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
+                }
+
+                siblingPartFile = new File(destDir, "." + targetFileName + ".fgpart_" + System.currentTimeMillis());
+                FileEncryptionManager.copyFileWithCancel(stagedFile, siblingPartFile, cancelFlag);
+
+                if (cancelFlag != null && cancelFlag.get()) {
+                    FileEncryptionManager.cleanFile(siblingPartFile);
+                    cleanTemp(stagedFile);
+                    FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "CANCELLED", startTime, "Decryption cancelled by user");
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Decryption cancelled by user.");
+                }
+
+                if (!FileEncryptionManager.replaceAtomically(siblingPartFile, targetFile, overwriteExisting)) {
+                    FileEncryptionManager.cleanFile(siblingPartFile);
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Failed to save decrypted file to destination.");
+                }
+                siblingPartFile = null;
+                cleanTemp(stagedFile);
+
+                FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "SUCCESS", startTime, null);
+                return new DecryptionResult(true, Uri.fromFile(targetFile), targetFileName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
+            } else {
+                DocumentFile destDir = DocumentFile.fromTreeUri(context, destinationFolderUri);
+                if (destDir == null || !destDir.canWrite()) {
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder.");
+                }
+
+                DocumentFile existing = FileEncryptionManager.findChildByExactName(destDir, targetFileName);
+                if (existing != null && !overwriteExisting) {
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
+                }
+
+                if (existing != null && overwriteExisting) {
+                    if (!existing.delete()) {
+                        return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Could not replace existing file.");
+                    }
+                }
+
+                String outMime = stageResult.getOriginalMimeType() != null && !stageResult.getOriginalMimeType().isEmpty()
+                        ? stageResult.getOriginalMimeType()
+                        : "application/octet-stream";
+                createdSafFile = destDir.createFile(outMime, targetFileName);
+                if (createdSafFile == null) {
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Failed to create destination file.");
+                }
+
+                try (InputStream tempIn = new FileInputStream(stagedFile);
+                     OutputStream finalOut = context.getContentResolver().openOutputStream(createdSafFile.getUri())) {
+                    if (finalOut == null) {
+                        throw new IllegalStateException("Cannot open destination output stream");
+                    }
+                    FileEncryptionManager.copyStreamWithCancel(tempIn, finalOut, cancelFlag);
+                    finalOut.flush();
+                }
+
+                if (cancelFlag != null && cancelFlag.get()) {
+                    createdSafFile.delete();
+                    cleanTemp(stagedFile);
+                    FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "CANCELLED", startTime, "Decryption cancelled by user");
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Decryption cancelled by user.");
+                }
+
+                Uri finalUri = createdSafFile.getUri();
+                String finalName = createdSafFile.getName() != null ? createdSafFile.getName() : targetFileName;
+                createdSafFile = null;
+                cleanTemp(stagedFile);
+
+                FileEncryptionManager.logSafe(repository, sourceName, finalName, "DECRYPT", sourceSize, "SUCCESS", startTime, null);
+                return new DecryptionResult(true, finalUri, finalName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
+            }
+        } catch (Exception e) {
+            FileEncryptionManager.cleanFile(siblingPartFile);
+            if (createdSafFile != null) {
+                try {
+                    createdSafFile.delete();
+                } catch (Exception ignored) {
+                }
+            }
+            AppLogger.e(TAG, "Publishing decrypted file failed", e);
+            FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "FAILED", startTime, e.getMessage());
+            return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Convenience single-shot decryption preserving the original API signature.
+     * Still strictly enforces private temp staging and GCM authentication before publishing.
+     */
+    public static DecryptionResult decryptFile(Context context, Uri sourceUri, Uri destinationFolderUri,
+                                               char[] password, AtomicBoolean cancelFlag,
+                                               FileCryptoEngine.ProgressListener listener) {
+        DecryptionStageResult staged = stageAndAuthenticate(context, sourceUri, password, cancelFlag, listener);
+        if (!staged.isSuccess()) {
+            return new DecryptionResult(false, null, staged.getSourceName(), "", 0, staged.getDurationMillis(), staged.getErrorMessage());
+        }
+        try {
+            return publishStagedDecryption(context, staged, destinationFolderUri, null, false, cancelFlag);
+        } finally {
+            cleanTemp(staged.getStagedFile());
+        }
+    }
+
+    public static boolean outputExists(Context context, Uri destinationFolderUri, String fileName) {
+        return FileEncryptionManager.outputExists(context, destinationFolderUri, fileName);
+    }
+
+    public static void cleanTemp(File tempFile) {
+        FileEncryptionManager.cleanFile(tempFile);
     }
 }

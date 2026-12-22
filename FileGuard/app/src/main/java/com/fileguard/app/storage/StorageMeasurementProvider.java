@@ -106,7 +106,7 @@ public class StorageMeasurementProvider {
 
                     measurements.add(new StorageDeviceDetector.StorageDeviceRecord(
                             id,
-                            name != null ? name : (type == StorageDeviceType.USB_OTG ? "USB OTG Storage" : "Removable SD Card"),
+                            name != null ? name : (type == StorageDeviceDetector.StorageDeviceType.USB_OTG ? "USB OTG Storage" : "Removable SD Card"),
                             type,
                             total,
                             free,

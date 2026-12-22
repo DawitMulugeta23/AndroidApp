@@ -9,6 +9,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fileguard.app.R;
@@ -20,8 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * RecyclerView Adapter supporting List and Grid view modes, file type icon assignment,
- * item selection state toggle, and file operation callbacks.
+ * High-performance RecyclerView Adapter supporting List and Grid view modes, DiffUtil updates,
+ * file type icon assignment, item selection state toggle, and file operation callbacks.
  */
 public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder> {
 
@@ -38,17 +39,49 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
     private final FileItemListener listener;
     private boolean isGridView = false;
     private boolean isMultiSelectMode = false;
+    private boolean isSingleSelectMode = false;
+    private boolean showMoreButton = true;
+    private boolean dimFiles = false;
 
     public FileAdapter(FileItemListener listener) {
         this.listener = listener;
+        setHasStableIds(true);
     }
 
     public void setItems(List<FileItem> newItems) {
+        List<FileItem> safeNewItems = newItems != null ? newItems : new ArrayList<>();
+        DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return items.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return safeNewItems.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                FileItem oldItem = items.get(oldItemPosition);
+                FileItem newItem = safeNewItems.get(newItemPosition);
+                return oldItem.getId().equals(newItem.getId());
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                FileItem oldItem = items.get(oldItemPosition);
+                FileItem newItem = safeNewItems.get(newItemPosition);
+                return oldItem.getName().equals(newItem.getName()) &&
+                       oldItem.getSize() == newItem.getSize() &&
+                       oldItem.getLastModified() == newItem.getLastModified() &&
+                       oldItem.isSelected() == newItem.isSelected();
+            }
+        });
+
         items.clear();
-        if (newItems != null) {
-            items.addAll(newItems);
-        }
-        notifyDataSetChanged();
+        items.addAll(safeNewItems);
+        diffResult.dispatchUpdatesTo(this);
     }
 
     public void setGridView(boolean gridView) {
@@ -59,8 +92,37 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
     }
 
     public void setMultiSelectMode(boolean multiSelectMode) {
-        this.isMultiSelectMode = multiSelectMode;
-        notifyDataSetChanged();
+        if (this.isMultiSelectMode != multiSelectMode) {
+            this.isMultiSelectMode = multiSelectMode;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setSingleSelectMode(boolean singleSelectMode) {
+        if (this.isSingleSelectMode != singleSelectMode) {
+            this.isSingleSelectMode = singleSelectMode;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setShowMoreButton(boolean showMoreButton) {
+        if (this.showMoreButton != showMoreButton) {
+            this.showMoreButton = showMoreButton;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setDimFiles(boolean dimFiles) {
+        if (this.dimFiles != dimFiles) {
+            this.dimFiles = dimFiles;
+            notifyDataSetChanged();
+        }
+    }
+
+    @Override
+    public long getItemId(int position) {
+        FileItem item = items.get(position);
+        return item.getId() != null ? item.getId().hashCode() : position;
     }
 
     @Override
@@ -79,7 +141,7 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
     @Override
     public void onBindViewHolder(@NonNull FileViewHolder holder, int position) {
         FileItem item = items.get(position);
-        holder.bind(item, isMultiSelectMode, listener);
+        holder.bind(item, isMultiSelectMode, isSingleSelectMode, showMoreButton, dimFiles, listener);
     }
 
     @Override
@@ -106,7 +168,8 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
             btnMore = itemView.findViewById(R.id.btn_file_more);
         }
 
-        public void bind(FileItem item, boolean isMultiSelectMode, FileItemListener listener) {
+        public void bind(FileItem item, boolean isMultiSelectMode, boolean isSingleSelectMode,
+                         boolean showMoreButton, boolean dimFiles, FileItemListener listener) {
             if (item == null) return;
 
             tvName.setText(item.getName());
@@ -116,15 +179,26 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
             if (item.isDirectory()) {
                 ivIcon.setImageResource(R.drawable.ic_folder);
                 ivIcon.setColorFilter(ContextCompat.getColor(itemView.getContext(), R.color.accent_primary));
+                itemView.setAlpha(1.0f);
             } else {
-                ivIcon.setImageResource(R.drawable.ic_files);
-                ivIcon.setColorFilter(ContextCompat.getColor(itemView.getContext(), R.color.accent_secondary));
+                String lowerName = item.getName() != null ? item.getName().toLowerCase() : "";
+                if (lowerName.endsWith(".fgenc") || lowerName.endsWith(".enc")) {
+                    ivIcon.setImageResource(R.drawable.ic_encrypt);
+                    ivIcon.setColorFilter(ContextCompat.getColor(itemView.getContext(), R.color.accent_primary));
+                } else {
+                    ivIcon.setImageResource(R.drawable.ic_files);
+                    ivIcon.setColorFilter(ContextCompat.getColor(itemView.getContext(), R.color.accent_secondary));
+                }
+                itemView.setAlpha(dimFiles ? 0.55f : 1.0f);
             }
 
             // Selection Checkbox State
             if (cbSelect != null) {
-                cbSelect.setVisibility(isMultiSelectMode ? View.VISIBLE : View.GONE);
+                boolean showCheckbox = isMultiSelectMode || (isSingleSelectMode && !item.isDirectory());
+                cbSelect.setVisibility(showCheckbox ? View.VISIBLE : View.GONE);
                 cbSelect.setChecked(item.isSelected());
+                cbSelect.setClickable(false);
+                cbSelect.setFocusable(false);
             }
 
             // Highlight selected card background
@@ -147,6 +221,7 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
             });
 
             if (btnMore != null) {
+                btnMore.setVisibility(showMoreButton ? View.VISIBLE : View.GONE);
                 btnMore.setOnClickListener(v -> {
                     if (listener != null) listener.onMoreClick(item, v);
                 });

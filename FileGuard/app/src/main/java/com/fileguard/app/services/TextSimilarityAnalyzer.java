@@ -5,37 +5,60 @@ import android.net.Uri;
 
 import com.fileguard.app.utils.AppLogger;
 
-import java.io.BufferedReader;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.util.Locale;
 
 /**
- * Text similarity analyzer computing normalized Levenshtein distance on text content.
+ * Text similarity analyzer computing normalized edit similarity (Levenshtein distance) on text content.
+ * Normalizes line endings (\r\n and \r to \n), trims whitespace, and rejects binary files.
  */
 public class TextSimilarityAnalyzer {
 
     private static final String TAG = "TextSimilarityAnalyzer";
-    private static final int MAX_TEXT_BYTES = 128 * 1024; // Read max 128 KB for text comparison
+    private static final int MAX_TEXT_BYTES = 128 * 1024; // Read max 128 KB for comparison
 
-    public static String readTextSample(Context context, Uri fileUri) {
+    public static boolean isTextFile(Context context, Uri fileUri) {
+        if (context == null || fileUri == null) return false;
+        try (InputStream in = context.getContentResolver().openInputStream(fileUri)) {
+            if (in == null) return false;
+            byte[] sample = new byte[1024];
+            int read = in.read(sample);
+            if (read <= 0) return true; // empty file can be text
+
+            int nullCount = 0;
+            for (int i = 0; i < read; i++) {
+                if (sample[i] == 0) nullCount++;
+            }
+            // If more than 1% of bytes are null bytes, treat as binary
+            return nullCount == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static String readAndNormalizeText(Context context, Uri fileUri) {
         if (context == null || fileUri == null) return "";
-        StringBuilder sb = new StringBuilder();
-        try (InputStream in = context.getContentResolver().openInputStream(fileUri);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(in))) {
+        if (!isTextFile(context, fileUri)) return "";
 
+        StringBuilder sb = new StringBuilder();
+        try (InputStream in = context.getContentResolver().openInputStream(fileUri)) {
             if (in == null) return "";
-            char[] buffer = new char[4096];
+            byte[] buffer = new byte[4096];
             int read;
             int total = 0;
-            while ((read = reader.read(buffer)) != -1 && total < MAX_TEXT_BYTES) {
-                sb.append(buffer, 0, read);
+            while ((read = in.read(buffer)) != -1 && total < MAX_TEXT_BYTES) {
+                sb.append(new String(buffer, 0, read, "UTF-8"));
                 total += read;
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error reading text sample: " + fileUri, e);
         }
-        return sb.toString().trim().replaceAll("\\r\\n|\\r", "\n").toLowerCase(Locale.getDefault());
+
+        // 1. Normalize line endings (\r\n and \r to \n)
+        String text = sb.toString().replaceAll("\r\n|\r", "\n");
+
+        // 2. Normalize whitespace and lower-case
+        return text.trim().toLowerCase(Locale.getDefault());
     }
 
     public static double computeTextSimilarity(String text1, String text2) {

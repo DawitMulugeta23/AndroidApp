@@ -28,7 +28,7 @@ public class FileOrganizationEngineTest {
         candidates.add(new FileItem("2", "photo.jpg", null, "/photo.jpg", 2048L, "image/jpeg", System.currentTimeMillis(), false));
         candidates.add(new FileItem("3", "notes.pdf", null, "/notes.pdf", 512L, "application/pdf", System.currentTimeMillis(), false));
 
-        FileOrganizationEngine.OrganizationResult result = FileOrganizationEngine.executeRule(null, candidates, rule, null);
+        FileOrganizationEngine.OrganizationResult result = FileOrganizationEngine.previewRule(candidates, rule);
 
         assertNotNull(result);
         assertEquals(2, result.getTotalMatched());

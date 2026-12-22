@@ -8,7 +8,7 @@
     android:padding="@dimen/spacing_large">
 
     <TextView
-        style="@style/TextAppearance.FileGuard.HeaderTitle"
+        style="@style/TextAppearance.FileGuard.ScreenTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Scan Configuration" />

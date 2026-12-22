@@ -51,7 +51,7 @@
                         android:src="@drawable/ic_settings"
                         app:tint="@color/text_primary" />
 
-                    <!-- SAF Tree Picker Button -->
+                    <!-- SAF Tree Picker Button (hidden in internal selection modes) -->
                     <ImageButton
                         android:id="@+id/btn_open_tree"
                         android:layout_width="@dimen/min_touch_target"
@@ -82,7 +82,44 @@
 
         </LinearLayout>
 
-        <!-- Multi-Selection Action Header Bar (Visible during batch selection) -->
+        <!-- Storage Volume Switcher & Breadcrumb Bar -->
+        <LinearLayout
+            android:id="@+id/layout_breadcrumb_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="@dimen/spacing_normal"
+            android:paddingVertical="@dimen/spacing_xs">
+
+            <ImageButton
+                android:id="@+id/btn_select_storage_volume"
+                android:layout_width="@dimen/min_touch_target"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Switch Storage Volume"
+                android:src="@drawable/ic_storage"
+                app:tint="@color/accent_primary" />
+
+            <HorizontalScrollView
+                android:id="@+id/scroll_breadcrumbs"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layout_breadcrumbs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+
+            </HorizontalScrollView>
+
+        </LinearLayout>
+
+        <!-- Multi-Selection Action Header Bar (Visible during batch selection in BROWSE mode) -->
         <LinearLayout
             android:id="@+id/layout_selection_bar"
             android:layout_width="match_parent"
@@ -121,8 +158,9 @@
 
         </LinearLayout>
 
-        <!-- Category Filter Chips -->
+        <!-- Category Filter Chips (Hidden in SOURCE_FILE_SELECTION / DESTINATION_FOLDER_SELECTION) -->
         <HorizontalScrollView
+            android:id="@+id/layout_filter_chips"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:scrollbars="none"
@@ -223,9 +261,74 @@
 
         </FrameLayout>
 
+        <!-- Bottom Confirmation Bar (Visible in SOURCE_FILE_SELECTION and DESTINATION_FOLDER_SELECTION) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/layout_picker_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="0dp"
+            app:cardElevation="8dp"
+            app:strokeColor="@color/divider"
+            app:strokeWidth="1dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/spacing_normal">
+
+                <TextView
+                    android:id="@+id/tv_picker_title"
+                    style="@style/TextAppearance.FileGuard.CardHeading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:maxLines="1"
+                    android:text="Select a file" />
+
+                <TextView
+                    android:id="@+id/tv_picker_subtitle"
+                    style="@style/TextAppearance.FileGuard.Supporting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xxs"
+                    android:ellipsize="middle"
+                    android:maxLines="2"
+                    android:text="Tap a file to select it" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_small"
+                    android:orientation="horizontal"
+                    android:gravity="end">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_picker_cancel"
+                        style="@style/Widget.FileGuard.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/btn_cancel" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_picker_confirm"
+                        style="@style/Widget.FileGuard.Button.Primary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/spacing_small"
+                        android:text="Select File" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+        </com.google.android.material.card.MaterialCardView>
+
     </LinearLayout>
 
-    <!-- Floating Action Button for Create Folder / SAF Pick -->
+    <!-- Floating Action Button for Create Folder -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab_create_folder"
         android:layout_width="wrap_content"

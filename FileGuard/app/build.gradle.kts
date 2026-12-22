@@ -8,7 +8,7 @@ android {
 
     defaultConfig {
         applicationId = "com.fileguard.app"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.work.runtime)
     implementation(libs.swiperefreshlayout)
+    implementation("org.bouncycastle:bcprov-jdk18on:1.77")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)

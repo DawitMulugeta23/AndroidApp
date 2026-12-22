@@ -43,9 +43,9 @@ public class Argon2idKeyDerivation {
         }
 
         Argon2Parameters.Builder builder = new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
-                .version(Argon2Parameters.ARGON2_VERSION_13)
+                .withVersion(Argon2Parameters.ARGON2_VERSION_13)
                 .withSalt(salt)
-                .withMemoryKB(memoryKb)
+                .withMemoryAsKB(memoryKb)
                 .withIterations(iterations)
                 .withParallelism(parallelism);
 
@@ -59,7 +59,6 @@ public class Argon2idKeyDerivation {
         try {
             generator.generateBytes(passwordBytes, derivedKeyBytes, 0, derivedKeyBytes.length);
         } finally {
-            // Clear password bytes in memory
             java.util.Arrays.fill(passwordBytes, (byte) 0);
         }
 

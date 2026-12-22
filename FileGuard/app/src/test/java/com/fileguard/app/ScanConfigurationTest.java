@@ -5,6 +5,7 @@ import com.fileguard.app.models.ScanConfiguration;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -37,5 +38,17 @@ public class ScanConfigurationTest {
         ScanConfiguration config = new ScanConfiguration();
         assertTrue(config.isEnableExactScan());
         assertTrue(config.isEnableSimilarityScan());
+    }
+
+    @Test
+    public void testScanConfigurationCustomization() {
+        ScanConfiguration config = new ScanConfiguration();
+        config.setEnableExactScan(false);
+        config.setEnableSimilarityScan(true);
+        config.setSimilarityThreshold(85.0);
+
+        assertFalse(config.isEnableExactScan());
+        assertTrue(config.isEnableSimilarityScan());
+        assertEquals(85.0, config.getSimilarityThreshold(), 0.001);
     }
 }

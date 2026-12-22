@@ -1,6 +1,5 @@
 package com.fileguard.app;
 
-import com.fileguard.app.storage.StorageAlertManager;
 import com.fileguard.app.storage.StorageDeviceDetector;
 
 import org.junit.Test;
@@ -41,15 +40,14 @@ public class StorageAnalyticsTest {
 
     @Test
     public void testStorageAlertThresholdEvaluation() {
-        // Mocking alert logic behavior (80%, 90%, 95%)
         int threshold = 90;
-
-        // 85% usage -> below 90%, no alert
         int usage1 = 85;
-        assertFalse(usage1 >= threshold);
-
-        // 92% usage -> crosses 90%, triggers alert
         int usage2 = 92;
-        assertTrue(usage2 >= threshold);
+
+        boolean alert1 = usage1 >= threshold;
+        boolean alert2 = usage2 >= threshold;
+
+        assertFalse(alert1);
+        assertTrue(alert2);
     }
 }

@@ -6,18 +6,20 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.fileguard.app.database.DatabaseContract;
 import com.fileguard.app.database.DatabaseHelper;
+import com.fileguard.app.domain.repository.DuplicateRepository;
 import com.fileguard.app.models.DuplicateGroup;
 import com.fileguard.app.models.FileItem;
+import com.fileguard.app.models.ScanHistoryItem;
 import com.fileguard.app.utils.AppLogger;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Data layer repository managing SQLite persistence for exact and similarity duplicate groups,
- * item associations, and scan history.
+ * Repository implementation managing SQLite persistence for duplicate detection groups,
+ * item associations, hash caching, and scan execution history.
  */
-public class DuplicateRepositoryImpl {
+public class DuplicateRepositoryImpl implements DuplicateRepository {
 
     private static final String TAG = "DuplicateRepositoryImpl";
     private final DatabaseHelper dbHelper;
@@ -26,6 +28,7 @@ public class DuplicateRepositoryImpl {
         this.dbHelper = dbHelper;
     }
 
+    @Override
     public void saveScanResults(List<DuplicateGroup> exactGroups, List<DuplicateGroup> similarGroups, int totalFilesExamined) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         db.beginTransaction();
@@ -56,7 +59,7 @@ public class DuplicateRepositoryImpl {
 
             // Save Scan History Record
             ContentValues historyValues = new ContentValues();
-            historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STARTED_AT, now - 5000);
+            historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STARTED_AT, now - 3000);
             historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_COMPLETED_AT, now);
             historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STATUS, "COMPLETED");
             historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_FILES_EXAMINED, totalFilesExamined);
@@ -75,6 +78,7 @@ public class DuplicateRepositoryImpl {
         }
     }
 
+    @Override
     public List<DuplicateGroup> getGroupsByType(String groupType) {
         List<DuplicateGroup> list = new ArrayList<>();
         SQLiteDatabase db = dbHelper.getReadableDatabase();
@@ -98,7 +102,6 @@ public class DuplicateRepositoryImpl {
                     String method = cursor.getString(methodCol);
                     double threshold = cursor.getDouble(thresholdCol);
 
-                    // Fetch Group Items
                     List<FileItem> groupFiles = getItemsForGroup(db, groupId);
 
                     list.add(new DuplicateGroup(
@@ -114,6 +117,110 @@ public class DuplicateRepositoryImpl {
             }
         }
         return list;
+    }
+
+    @Override
+    public List<ScanHistoryItem> getScanHistory() {
+        List<ScanHistoryItem> history = new ArrayList<>();
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+
+        try (Cursor cursor = db.query(
+                DatabaseContract.ScanHistoryTable.TABLE_NAME,
+                null, null, null, null, null,
+                DatabaseContract.ScanHistoryTable.COLUMN_SCAN_COMPLETED_AT + " DESC")) {
+
+            if (cursor != null && cursor.moveToFirst()) {
+                int idCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_ID);
+                int startCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STARTED_AT);
+                int endCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_COMPLETED_AT);
+                int statusCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STATUS);
+                int filesCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_FILES_EXAMINED);
+                int exactCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_EXACT_GROUPS_FOUND);
+                int similarCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_SIMILAR_GROUPS_FOUND);
+                int recCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScanHistoryTable.COLUMN_RECLAIMABLE_BYTES);
+
+                do {
+                    history.add(new ScanHistoryItem(
+                            cursor.getLong(idCol),
+                            cursor.getLong(startCol),
+                            cursor.getLong(endCol),
+                            cursor.getString(statusCol),
+                            cursor.getInt(filesCol),
+                            cursor.getInt(exactCol),
+                            cursor.getInt(similarCol),
+                            cursor.getLong(recCol)
+                    ));
+                } while (cursor.moveToNext());
+            }
+        }
+        return history;
+    }
+
+    @Override
+    public void clearAllGroups() {
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        db.delete(DatabaseContract.DuplicateGroupsTable.TABLE_NAME, null, null);
+        db.delete(DatabaseContract.DuplicateGroupItemsTable.TABLE_NAME, null, null);
+    }
+
+    @Override
+    public void deleteFileRecord(String documentUri) {
+        if (documentUri == null) return;
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        db.delete(DatabaseContract.ScannedFilesTable.TABLE_NAME,
+                DatabaseContract.ScannedFilesTable.COLUMN_DOCUMENT_URI + " = ?",
+                new String[]{documentUri});
+    }
+
+    @Override
+    public String getCachedHash(String documentUri, long fileSize, long lastModified) {
+        if (documentUri == null) return null;
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        try (Cursor cursor = db.query(
+                DatabaseContract.ScannedFilesTable.TABLE_NAME,
+                new String[]{DatabaseContract.ScannedFilesTable.COLUMN_SHA256_HASH,
+                        DatabaseContract.ScannedFilesTable.COLUMN_FILE_SIZE,
+                        DatabaseContract.ScannedFilesTable.COLUMN_LAST_MODIFIED},
+                DatabaseContract.ScannedFilesTable.COLUMN_DOCUMENT_URI + " = ?",
+                new String[]{documentUri}, null, null, null)) {
+
+            if (cursor != null && cursor.moveToFirst()) {
+                long cachedSize = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseContract.ScannedFilesTable.COLUMN_FILE_SIZE));
+                long cachedMod = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseContract.ScannedFilesTable.COLUMN_LAST_MODIFIED));
+                String hash = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseContract.ScannedFilesTable.COLUMN_SHA256_HASH));
+
+                // Invalidate cache if file modified date or size differs
+                if (cachedSize == fileSize && cachedMod == lastModified && hash != null && !hash.isEmpty()) {
+                    return hash;
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error reading cached hash for " + documentUri, e);
+        }
+        return null;
+    }
+
+    @Override
+    public void cacheFileHash(String documentUri, String fileName, String mimeType, String extension, long fileSize, String sha256Hash, long lastModified) {
+        if (documentUri == null || sha256Hash == null) return;
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_DOCUMENT_URI, documentUri);
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_DISPLAY_NAME, fileName != null ? fileName : "file");
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE, mimeType);
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_EXTENSION, extension);
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_FILE_SIZE, fileSize);
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_SHA256_HASH, sha256Hash);
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_LAST_MODIFIED, lastModified);
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_SCAN_STATUS, "HASHED");
+        values.put(DatabaseContract.ScannedFilesTable.COLUMN_LAST_SCANNED_AT, System.currentTimeMillis());
+
+        db.insertWithOnConflict(
+                DatabaseContract.ScannedFilesTable.TABLE_NAME,
+                null,
+                values,
+                SQLiteDatabase.CONFLICT_REPLACE
+        );
     }
 
     private long insertGroup(SQLiteDatabase db, DuplicateGroup group, long timestamp) {
@@ -137,7 +244,7 @@ public class DuplicateRepositoryImpl {
             ContentValues itemValues = new ContentValues();
             itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_DUPLICATE_GROUP_ID, groupId);
             itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_SCANNED_FILE_ID, scannedFileId);
-            itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_SIMILARITY_SCORE, 100.0);
+            itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_SIMILARITY_SCORE, item.getSimilarityScore());
             db.insert(DatabaseContract.DuplicateGroupItemsTable.TABLE_NAME, null, itemValues);
         }
     }
@@ -163,7 +270,8 @@ public class DuplicateRepositoryImpl {
 
     private List<FileItem> getItemsForGroup(SQLiteDatabase db, long groupId) {
         List<FileItem> list = new ArrayList<>();
-        String query = "SELECT sf.* FROM " + DatabaseContract.ScannedFilesTable.TABLE_NAME + " sf " +
+        String query = "SELECT sf.*, dgi." + DatabaseContract.DuplicateGroupItemsTable.COLUMN_SIMILARITY_SCORE + " as item_score FROM " +
+                DatabaseContract.ScannedFilesTable.TABLE_NAME + " sf " +
                 "INNER JOIN " + DatabaseContract.DuplicateGroupItemsTable.TABLE_NAME + " dgi " +
                 "ON sf." + DatabaseContract.ScannedFilesTable.COLUMN_ID + " = dgi." + DatabaseContract.DuplicateGroupItemsTable.COLUMN_SCANNED_FILE_ID + " " +
                 "WHERE dgi." + DatabaseContract.DuplicateGroupItemsTable.COLUMN_DUPLICATE_GROUP_ID + " = ?";
@@ -176,9 +284,10 @@ public class DuplicateRepositoryImpl {
                 int mimeCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE);
                 int sizeCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScannedFilesTable.COLUMN_FILE_SIZE);
                 int dateCol = cursor.getColumnIndexOrThrow(DatabaseContract.ScannedFilesTable.COLUMN_LAST_MODIFIED);
+                int scoreCol = cursor.getColumnIndexOrThrow("item_score");
 
                 do {
-                    list.add(new FileItem(
+                    FileItem item = new FileItem(
                             String.valueOf(cursor.getLong(idCol)),
                             cursor.getString(nameCol),
                             android.net.Uri.parse(cursor.getString(uriCol)),
@@ -187,7 +296,9 @@ public class DuplicateRepositoryImpl {
                             cursor.getString(mimeCol),
                             cursor.getLong(dateCol),
                             false
-                    ));
+                    );
+                    item.setSimilarityScore(cursor.getDouble(scoreCol));
+                    list.add(item);
                 } while (cursor.moveToNext());
             }
         }

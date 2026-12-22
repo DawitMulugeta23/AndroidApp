@@ -14,23 +14,43 @@ public final class AppLogger {
     }
 
     public static void d(String tag, String message) {
-        Log.d(formatTag(tag), message);
+        try {
+            Log.d(formatTag(tag), message);
+        } catch (Throwable t) {
+            System.out.println("D/" + formatTag(tag) + ": " + message);
+        }
     }
 
     public static void i(String tag, String message) {
-        Log.i(formatTag(tag), message);
+        try {
+            Log.i(formatTag(tag), message);
+        } catch (Throwable t) {
+            System.out.println("I/" + formatTag(tag) + ": " + message);
+        }
     }
 
     public static void w(String tag, String message) {
-        Log.w(formatTag(tag), message);
+        try {
+            Log.w(formatTag(tag), message);
+        } catch (Throwable t) {
+            System.out.println("W/" + formatTag(tag) + ": " + message);
+        }
     }
 
     public static void e(String tag, String message) {
-        Log.e(formatTag(tag), message);
+        try {
+            Log.e(formatTag(tag), message);
+        } catch (Throwable t) {
+            System.err.println("E/" + formatTag(tag) + ": " + message);
+        }
     }
 
     public static void e(String tag, String message, Throwable throwable) {
-        Log.e(formatTag(tag), message, throwable);
+        try {
+            Log.e(formatTag(tag), message, throwable);
+        } catch (Throwable t) {
+            System.err.println("E/" + formatTag(tag) + ": " + message + (throwable != null ? ": " + throwable.getMessage() : ""));
+        }
     }
 
     private static String formatTag(String tag) {

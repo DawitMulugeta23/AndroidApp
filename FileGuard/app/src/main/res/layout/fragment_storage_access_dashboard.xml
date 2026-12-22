@@ -84,13 +84,12 @@
                         android:layout_height="wrap_content"
                         android:text="Connected Storage Devices" />
 
-                    <TextView
-                        android:id="@+id/tv_devices_summary"
-                        style="@style/TextAppearance.FileGuard.Supporting"
+                    <LinearLayout
+                        android:id="@+id/layout_storage_devices_container"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xxs"
-                        android:text="Internal Shared Storage: Mounted • SD Card: None • USB OTG: None" />
+                        android:orientation="vertical"
+                        android:layout_marginTop="@dimen/spacing_small" />
 
                 </LinearLayout>
 

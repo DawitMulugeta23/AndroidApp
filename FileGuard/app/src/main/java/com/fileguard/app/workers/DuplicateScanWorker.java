@@ -27,7 +27,7 @@ public class DuplicateScanWorker extends Worker {
         AppLogger.i(TAG, "Starting background DuplicateScanWorker...");
         try {
             ScanConfiguration config = new ScanConfiguration();
-            DuplicateDetectionService.executeScan(getApplicationContext(), config, null);
+            DuplicateDetectionService.executeScan(getApplicationContext(), config, null, null);
             return Result.success();
         } catch (Exception e) {
             AppLogger.e(TAG, "Background scan failed", e);

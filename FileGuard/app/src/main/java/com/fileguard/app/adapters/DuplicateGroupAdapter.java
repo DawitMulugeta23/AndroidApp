@@ -5,6 +5,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -21,12 +22,13 @@ import java.util.List;
 
 /**
  * RecyclerView Adapter rendering duplicate group cards with group statistics,
- * method badges, nested file lists, selection controls, and batch deletion callbacks.
+ * method badges, nested file lists, selection controls, item click listeners, and batch deletion callbacks.
  */
 public class DuplicateGroupAdapter extends RecyclerView.Adapter<DuplicateGroupAdapter.GroupViewHolder> {
 
     public interface GroupActionListener {
         void onDeleteSelected(DuplicateGroup group, List<FileItem> selectedFiles);
+        void onItemClick(FileItem item);
     }
 
     private final List<DuplicateGroup> groups = new ArrayList<>();
@@ -96,23 +98,39 @@ public class DuplicateGroupAdapter extends RecyclerView.Adapter<DuplicateGroupAd
                 View rowView = LayoutInflater.from(itemView.getContext()).inflate(R.layout.item_duplicate_file, containerFiles, false);
 
                 CheckBox cb = rowView.findViewById(R.id.cb_dup_file_select);
+                ImageView ivIcon = rowView.findViewById(R.id.iv_dup_file_icon);
                 TextView tvName = rowView.findViewById(R.id.tv_dup_file_name);
                 TextView tvMeta = rowView.findViewById(R.id.tv_dup_file_meta);
 
                 if (tvName != null) tvName.setText(file.getName());
-                if (tvMeta != null) tvMeta.setText(file.getFormattedSize() + " • " + (i == 0 ? "[Original Candidate]" : "[Copy]"));
+                if (tvMeta != null) {
+                    String role = (i == 0) ? "[Original Candidate]" : "[Copy]";
+                    String score = "EXACT".equals(group.getGroupType()) ? "" : " • Match: " + String.format("%.1f%%", file.getSimilarityScore());
+                    tvMeta.setText(file.getFormattedSize() + " • " + role + score);
+                }
+
+                if (ivIcon != null && file.getMimeType() != null && file.getMimeType().startsWith("image/")) {
+                    try {
+                        ivIcon.setImageURI(file.getUri());
+                    } catch (Exception ignored) {
+                        ivIcon.setImageResource(R.drawable.ic_files);
+                    }
+                }
 
                 if (cb != null) {
                     cb.setChecked(file.isSelected());
                     cb.setOnCheckedChangeListener((buttonView, isChecked) -> file.setSelected(isChecked));
                 }
 
+                rowView.setOnClickListener(v -> {
+                    if (listener != null) listener.onItemClick(file);
+                });
+
                 containerFiles.addView(rowView);
             }
 
             if (btnSelectExtra != null) {
                 btnSelectExtra.setOnClickListener(v -> {
-                    // Select all except original (index 0)
                     for (int i = 0; i < fileList.size(); i++) {
                         fileList.get(i).setSelected(i > 0);
                     }

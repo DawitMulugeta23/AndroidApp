@@ -44,17 +44,24 @@ public class FileCryptoEngine {
         }
 
         try {
-            // 1. Generate fresh salt and IV
-            byte[] salt = FileKeyDerivationManager.generateSalt();
+            // 1. Generate fresh salt and IV (Argon2id default)
+            byte[] salt = Argon2idKeyDerivation.generateSalt();
             byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
             new SecureRandom().nextBytes(iv);
 
-            // 2. Derive 256-bit AES key via PBKDF2-HMAC-SHA-256 (100,000 iterations)
-            SecretKey key = FileKeyDerivationManager.deriveKey(password, salt, FileKeyDerivationManager.DEFAULT_ITERATIONS);
+            // 2. Derive 256-bit AES key via Argon2id (64 MB, 3 iterations, 1 parallelism)
+            SecretKey key = FileKeyDerivationManager.deriveKey(
+                    password, salt, FileKeyDerivationManager.KDF_ARGON2ID,
+                    Argon2idKeyDerivation.DEFAULT_ITERATIONS,
+                    Argon2idKeyDerivation.DEFAULT_MEMORY_KB,
+                    Argon2idKeyDerivation.DEFAULT_PARALLELISM
+            );
 
-            // 3. Construct and write versioned header (.fgenc format)
+            // 3. Construct and write versioned header (.fgenc format with Argon2id parameters)
             FileEncryptionMetadata header = new FileEncryptionMetadata(
-                    FileKeyDerivationManager.DEFAULT_ITERATIONS,
+                    Argon2idKeyDerivation.DEFAULT_MEMORY_KB,
+                    Argon2idKeyDerivation.DEFAULT_ITERATIONS,
+                    Argon2idKeyDerivation.DEFAULT_PARALLELISM,
                     salt,
                     iv,
                     fileName,
@@ -101,7 +108,7 @@ public class FileCryptoEngine {
     public static DecryptionResult decrypt(Context context, InputStream input, OutputStream destinationOutput,
                                            long totalSizeBytes, char[] password, AtomicBoolean cancelFlag, ProgressListener listener) {
         long startTime = System.currentTimeMillis();
-        if (context == null || input == null || destinationOutput == null || password == null || password.length == 0) {
+        if (input == null || destinationOutput == null || password == null || password.length == 0) {
             return new DecryptionResult(false, null, "", "", 0, 0, "Invalid inputs or password");
         }
 
@@ -111,8 +118,11 @@ public class FileCryptoEngine {
             FileEncryptionMetadata header = FileEncryptionMetadata.parseHeader(input);
             byte[] headerBytes = header.serializeHeader();
 
-            // 2. Derive 256-bit AES key using salt and iterations from header
-            SecretKey key = FileKeyDerivationManager.deriveKey(password, header.getSalt(), header.getKdfIterations());
+            // 2. Derive 256-bit AES key using KDF dispatcher based on header
+            SecretKey key = FileKeyDerivationManager.deriveKey(
+                    password, header.getSalt(), header.getKdfAlgorithmId(),
+                    header.getKdfIterations(), header.getMemoryKb(), header.getParallelism()
+            );
 
             // 3. Initialize AES-256-GCM Cipher in DECRYPT_MODE
             Cipher cipher = Cipher.getInstance(CIPHER_TRANSFORMATION);
@@ -121,7 +131,8 @@ public class FileCryptoEngine {
             cipher.updateAAD(headerBytes);
 
             // 4. Create private temporary file for unauthenticated plaintext staging
-            tempFile = File.createTempFile("fg_dec_", ".tmp", context.getCacheDir());
+            File cacheDir = (context != null && context.getCacheDir() != null) ? context.getCacheDir() : new File(System.getProperty("java.io.tmpdir") != null ? System.getProperty("java.io.tmpdir") : ".");
+            tempFile = File.createTempFile("fg_dec_", ".tmp", cacheDir);
 
             long processed = 0;
             byte[] buffer = new byte[BUFFER_SIZE];

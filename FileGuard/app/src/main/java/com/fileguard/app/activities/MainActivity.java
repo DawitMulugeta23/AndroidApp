@@ -1,8 +1,11 @@
 package com.fileguard.app.activities;
 
 import android.os.Bundle;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -16,11 +19,12 @@ import com.fileguard.app.navigation.NavigationDestination;
 import com.fileguard.app.security.KeyStoreManager;
 import com.fileguard.app.storage.StorageAccessManager;
 import com.fileguard.app.utils.AppLogger;
+import com.fileguard.app.utils.PermissionManager;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 /**
  * Main application launcher Activity hosting persistent bottom navigation,
- * fragment container transitions, and application navigation routing.
+ * fragment container transitions, permission onboarding, and application routing.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -28,6 +32,7 @@ public class MainActivity extends AppCompatActivity {
 
     private AppNavigator navigator;
     private BottomNavigationView bottomNavigationView;
+    private ActivityResultLauncher<String[]> storagePermissionLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,6 +48,8 @@ public class MainActivity extends AppCompatActivity {
 
         AppLogger.i(TAG, "MainActivity initialized.");
 
+        setupPermissionLauncher();
+
         // Initialize Navigation Controller
         navigator = new AppNavigator(getSupportFragmentManager(), R.id.fragment_container);
 
@@ -52,9 +59,35 @@ public class MainActivity extends AppCompatActivity {
         // Verify architecture components initialization
         initArchitectureFoundation();
 
+        // Check & request automatic filesystem access permissions
+        checkAndRequestStoragePermissions();
+
         // Initial default destination launch
         if (savedInstanceState == null) {
             navigator.navigateTo(NavigationDestination.HOME);
+        }
+    }
+
+    private void setupPermissionLauncher() {
+        storagePermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                permissions -> {
+                    boolean granted = PermissionManager.hasStoragePermissions(this);
+                    if (granted) {
+                        AppLogger.i(TAG, "Storage permissions granted by user.");
+                        Toast.makeText(this, "Device storage access granted. Filesystem indexed automatically.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        AppLogger.w(TAG, "Storage permissions denied or partially granted.");
+                        Toast.makeText(this, "Storage permission restricted. Accessible media files will be loaded.", Toast.LENGTH_LONG).show();
+                    }
+                }
+        );
+    }
+
+    private void checkAndRequestStoragePermissions() {
+        if (!PermissionManager.hasStoragePermissions(this)) {
+            AppLogger.i(TAG, "Requesting storage permissions for automatic device filesystem discovery.");
+            storagePermissionLauncher.launch(PermissionManager.getRequiredStoragePermissions());
         }
     }
 
@@ -94,15 +127,5 @@ public class MainActivity extends AppCompatActivity {
         keyStoreManager.getOrCreateMasterKey();
         StorageAccessManager storageManager = new StorageAccessManager(this);
         AppLogger.d(TAG, "Storage manager initialized: " + storageManager.getClass().getSimpleName());
-    }
-
-    @Override
-    public void onBackPressed() {
-        FragmentManager fm = getSupportFragmentManager();
-        if (fm.getBackStackEntryCount() > 0) {
-            fm.popBackStack();
-        } else {
-            super.onBackPressed();
-        }
     }
 }

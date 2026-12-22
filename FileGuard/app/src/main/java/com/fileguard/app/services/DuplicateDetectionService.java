@@ -1,7 +1,10 @@
 package com.fileguard.app.services;
 
 import android.content.Context;
+import android.net.Uri;
 import android.provider.MediaStore;
+
+import androidx.documentfile.provider.DocumentFile;
 
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.models.DuplicateGroup;
@@ -9,14 +12,16 @@ import com.fileguard.app.models.FileItem;
 import com.fileguard.app.models.ScanConfiguration;
 import com.fileguard.app.repositories.DuplicateRepositoryImpl;
 import com.fileguard.app.storage.MediaStoreManager;
+import com.fileguard.app.storage.StorageAccessManager;
 import com.fileguard.app.utils.AppLogger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Master service coordinating exact and similarity scans across candidate files,
- * updating scan history, and persisting results into SQLite database.
+ * Core engine master service coordinating exact and similarity scans across candidate files,
+ * status updates, cancellation, SAF tree enumeration, and SQLite database persistence.
  */
 public class DuplicateDetectionService {
 
@@ -29,7 +34,7 @@ public class DuplicateDetectionService {
         void onError(String errorMsg);
     }
 
-    public static void executeScan(Context context, ScanConfiguration config, ScanListener listener) {
+    public static void executeScan(Context context, ScanConfiguration config, AtomicBoolean cancelFlag, ScanListener listener) {
         if (context == null) {
             if (listener != null) listener.onError("Invalid Context");
             return;
@@ -38,54 +43,118 @@ public class DuplicateDetectionService {
         try {
             if (listener != null) listener.onStatusUpdate("Enumerating candidate files...");
 
-            // 1. Enumerate candidate files from MediaStore or SAF folder
             List<FileItem> candidates = new ArrayList<>();
+            MediaStoreManager mediaStoreManager = new MediaStoreManager(context);
+            StorageAccessManager storageAccessManager = new StorageAccessManager(context);
+
             if (config != null && config.getScanTreeUri() != null) {
-                // If user selected an SAF tree folder
-                // (Populated via tree loading)
+                // Scan specified tree URI
+                DocumentFile documentFile = DocumentFile.fromTreeUri(context, config.getScanTreeUri());
+                if (documentFile != null) {
+                    for (DocumentFile doc : documentFile.listFiles()) {
+                        if (doc.isFile()) {
+                            candidates.add(new FileItem(
+                                    doc.getUri().toString(),
+                                    doc.getName() != null ? doc.getName() : "Unknown",
+                                    doc.getUri(),
+                                    config.getScanTreeUri(),
+                                    doc.getUri().getPath(),
+                                    doc.length(),
+                                    doc.getType(),
+                                    doc.lastModified(),
+                                    false
+                            ));
+                        }
+                    }
+                }
             } else {
-                MediaStoreManager mediaStoreManager = new MediaStoreManager(context);
+                // Automatically enumerate MediaStore collections
                 candidates.addAll(mediaStoreManager.queryMediaFiles(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null));
                 candidates.addAll(mediaStoreManager.queryMediaFiles(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null));
                 candidates.addAll(mediaStoreManager.queryMediaFiles(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null, null));
+                candidates.addAll(mediaStoreManager.queryMediaFiles(MediaStore.Files.getContentUri("external"), null, null));
+
+                // Include Persisted SAF Tree URIs
+                for (Uri treeUri : storageAccessManager.getPersistedTreeUris()) {
+                    try {
+                        DocumentFile documentFile = DocumentFile.fromTreeUri(context, treeUri);
+                        if (documentFile != null) {
+                            for (DocumentFile doc : documentFile.listFiles()) {
+                                if (doc.isFile()) {
+                                    candidates.add(new FileItem(
+                                            doc.getUri().toString(),
+                                            doc.getName() != null ? doc.getName() : "Unknown",
+                                            doc.getUri(),
+                                            treeUri,
+                                            doc.getUri().getPath(),
+                                            doc.length(),
+                                            doc.getType(),
+                                            doc.lastModified(),
+                                            false
+                                    ));
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
             }
 
-            // Filter by size constraints if configured
+            if (cancelFlag != null && cancelFlag.get()) {
+                if (listener != null) listener.onStatusUpdate("Scan Cancelled");
+                return;
+            }
+
+            // Filter candidates by size constraints
             List<FileItem> filteredCandidates = new ArrayList<>();
             long minSize = config != null ? config.getMinSizeBytes() : 0;
             long maxSize = config != null ? config.getMaxSizeBytes() : Long.MAX_VALUE;
 
             for (FileItem item : candidates) {
-                if (item != null && item.getSize() >= minSize && item.getSize() <= maxSize) {
+                if (item != null && !item.isDirectory() && item.getSize() >= minSize && item.getSize() <= maxSize) {
                     filteredCandidates.add(item);
                 }
             }
 
-            AppLogger.i(TAG, "Scanning " + filteredCandidates.size() + " files for duplicate detection.");
+            AppLogger.i(TAG, "Scanning " + filteredCandidates.size() + " candidate files for duplicate detection.");
 
             List<DuplicateGroup> exactGroups = new ArrayList<>();
             List<DuplicateGroup> similarGroups = new ArrayList<>();
 
-            // 2. Exact Duplicate Scan
-            if (config == null || config.isEnableExactScan()) {
-                if (listener != null) listener.onStatusUpdate("Running SHA-256 exact content hash analysis...");
-                exactGroups = ExactDuplicateDetector.detectExactDuplicates(context, filteredCandidates, (current, total, fileName) -> {
-                    if (listener != null) listener.onProgress(current, total);
-                });
-            }
-
-            // 3. Similarity Scan
-            if (config == null || config.isEnableSimilarityScan()) {
-                if (listener != null) listener.onStatusUpdate("Running similarity comparison engine...");
-                double threshold = config != null ? config.getSimilarityThreshold() : 90.0;
-                similarGroups = SimilarityDetectionService.detectSimilarFiles(context, filteredCandidates, threshold, (current, total, fileName) -> {
-                    if (listener != null) listener.onProgress(current, total);
-                });
-            }
-
-            // 4. Save results to database
             DatabaseHelper dbHelper = DatabaseHelper.getInstance(context);
             DuplicateRepositoryImpl repository = new DuplicateRepositoryImpl(dbHelper);
+
+            // 1. Exact Duplicate Scan
+            if (config == null || config.isEnableExactScan()) {
+                if (cancelFlag != null && cancelFlag.get()) {
+                    if (listener != null) listener.onStatusUpdate("Scan Cancelled");
+                    return;
+                }
+                if (listener != null) listener.onStatusUpdate("Running SHA-256 exact content hash analysis...");
+                exactGroups = ExactDuplicateDetector.detectExactDuplicates(context, repository, filteredCandidates, cancelFlag, (current, total, fileName) -> {
+                    if (listener != null) listener.onProgress(current, total);
+                });
+            }
+
+            // 2. Similarity Scan
+            if (config == null || config.isEnableSimilarityScan()) {
+                if (cancelFlag != null && cancelFlag.get()) {
+                    if (listener != null) listener.onStatusUpdate("Scan Cancelled");
+                    return;
+                }
+                if (listener != null) listener.onStatusUpdate("Running similarity comparison engine...");
+                double threshold = config != null ? config.getSimilarityThreshold() : 90.0;
+                similarGroups = SimilarityDetectionService.detectSimilarFiles(context, filteredCandidates, threshold, cancelFlag, (current, total, fileName) -> {
+                    if (listener != null) listener.onProgress(current, total);
+                });
+            }
+
+            if (cancelFlag != null && cancelFlag.get()) {
+                if (listener != null) listener.onStatusUpdate("Scan Cancelled");
+                return;
+            }
+
+            // 3. Save scan results to SQLite database
             repository.saveScanResults(exactGroups, similarGroups, filteredCandidates.size());
 
             long totalReclaimable = 0;

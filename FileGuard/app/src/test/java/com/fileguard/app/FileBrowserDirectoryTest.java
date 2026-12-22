@@ -54,7 +54,8 @@ public class FileBrowserDirectoryTest {
 
         // 3. Nested directory
         File subDir = new File(rootDir, "sub_folder");
-        subDir.mkdir();
+        boolean madeDir = subDir.mkdirs();
+        assertTrue(madeDir);
         File subFile = new File(subDir, "image.png");
         try (FileOutputStream fos = new FileOutputStream(subFile)) {
             fos.write(new byte[]{(byte) 0x89, 'P', 'N', 'G'});
@@ -69,7 +70,7 @@ public class FileBrowserDirectoryTest {
             fileItems.add(new FileItem(
                     child.getAbsolutePath(),
                     child.getName(),
-                    android.net.Uri.fromFile(child),
+                    null,
                     child.getAbsolutePath(),
                     child.length(),
                     child.isDirectory() ? "inode/directory" : "application/octet-stream",
@@ -79,24 +80,22 @@ public class FileBrowserDirectoryTest {
         }
 
         assertEquals(3, fileItems.size());
-        boolean foundTxt = false, foundUnknown = false, foundSubDir = false;
+        int foundCount = 0;
         for (FileItem item : fileItems) {
             if ("notes.txt".equals(item.getName())) {
-                foundTxt = true;
+                foundCount++;
                 assertEquals("txt", item.getExtension());
                 assertFalse(item.isDirectory());
             } else if ("data.xyz123".equals(item.getName())) {
-                foundUnknown = true;
+                foundCount++;
                 assertEquals("xyz123", item.getExtension());
                 assertFalse(item.isDirectory());
             } else if ("sub_folder".equals(item.getName())) {
-                foundSubDir = true;
+                foundCount++;
                 assertTrue(item.isDirectory());
             }
         }
 
-        assertTrue(foundTxt);
-        assertTrue(foundUnknown);
-        assertTrue(foundSubDir);
+        assertEquals(3, foundCount);
     }
 }

@@ -25,7 +25,9 @@ public class StorageDeviceDetectorTest {
                 totalBytes,
                 freeBytes,
                 true,
-                "/storage/sdcard1"
+                "/storage/sdcard1",
+                true,
+                "Mounted and Accessible"
         );
 
         assertNotNull(record);

@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Engine executing rule-based file organization across accessible storage.
+ * Engine executing rule-based file organization across accessible storage,
+ * providing preview evaluation mode and batch execution.
  */
 public class FileOrganizationEngine {
 
@@ -21,11 +22,13 @@ public class FileOrganizationEngine {
     public static class OrganizationResult {
         private final int totalMatched;
         private final int totalOrganized;
+        private final List<FileItem> matchedFiles;
         private final List<String> errors;
 
-        public OrganizationResult(int totalMatched, int totalOrganized, List<String> errors) {
+        public OrganizationResult(int totalMatched, int totalOrganized, List<FileItem> matchedFiles, List<String> errors) {
             this.totalMatched = totalMatched;
             this.totalOrganized = totalOrganized;
+            this.matchedFiles = matchedFiles != null ? matchedFiles : new ArrayList<>();
             this.errors = errors != null ? errors : new ArrayList<>();
         }
 
@@ -37,14 +40,18 @@ public class FileOrganizationEngine {
             return totalOrganized;
         }
 
+        public List<FileItem> getMatchedFiles() {
+            return matchedFiles;
+        }
+
         public List<String> getErrors() {
             return errors;
         }
     }
 
-    public static OrganizationResult executeRule(Context context, List<FileItem> candidates, FileOrganizationRule rule, Uri destFolderUri) {
-        if (context == null || candidates == null || rule == null || destFolderUri == null) {
-            return new OrganizationResult(0, 0, List.of("Invalid input parameters"));
+    public static OrganizationResult previewRule(List<FileItem> candidates, FileOrganizationRule rule) {
+        if (candidates == null || rule == null) {
+            return new OrganizationResult(0, 0, new ArrayList<>(), List.of("Invalid input parameters"));
         }
 
         List<FileItem> matchedFiles = new ArrayList<>();
@@ -52,7 +59,7 @@ public class FileOrganizationEngine {
         if (filterExt.startsWith(".")) filterExt = filterExt.substring(1);
 
         for (FileItem item : candidates) {
-            if (item == null || item.isDirectory() || item.getUri() == null) continue;
+            if (item == null || item.isDirectory()) continue;
 
             boolean match = true;
             if (!filterExt.isEmpty() && !filterExt.equalsIgnoreCase(item.getExtension())) {
@@ -64,11 +71,23 @@ public class FileOrganizationEngine {
             }
         }
 
+        return new OrganizationResult(matchedFiles.size(), 0, matchedFiles, new ArrayList<>());
+    }
+
+    public static OrganizationResult executeRule(Context context, List<FileItem> candidates, FileOrganizationRule rule, Uri destFolderUri) {
+        if (context == null || candidates == null || rule == null || destFolderUri == null) {
+            return new OrganizationResult(0, 0, new ArrayList<>(), List.of("Invalid input parameters"));
+        }
+
+        OrganizationResult preview = previewRule(candidates, rule);
+        List<FileItem> matchedFiles = preview.getMatchedFiles();
+
         int organizedCount = 0;
         List<String> errors = new ArrayList<>();
 
         for (FileItem matched : matchedFiles) {
             try {
+                if (matched.getUri() == null) continue;
                 boolean copied = FileOperationService.copyFile(context, matched.getUri(), destFolderUri, matched.getName());
                 if (copied) {
                     FileOperationService.deleteFile(context, matched.getUri());
@@ -83,6 +102,6 @@ public class FileOrganizationEngine {
         }
 
         AppLogger.i(TAG, "Rule '" + rule.getRuleName() + "' executed. Matched: " + matchedFiles.size() + ", Organized: " + organizedCount);
-        return new OrganizationResult(matchedFiles.size(), organizedCount, errors);
+        return new OrganizationResult(matchedFiles.size(), organizedCount, matchedFiles, errors);
     }
 }

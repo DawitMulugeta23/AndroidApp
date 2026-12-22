@@ -25,6 +25,7 @@ public class FileItem {
     private final long lastModified;
     private final boolean isDirectory;
     private boolean isSelected;
+    private double similarityScore = 100.0;
 
     public FileItem(String id, String name, Uri uri, Uri parentUri, String path, long size, String mimeType, long lastModified, boolean isDirectory) {
         this.id = id;
@@ -96,6 +97,14 @@ public class FileItem {
 
     public void setSelected(boolean selected) {
         isSelected = selected;
+    }
+
+    public double getSimilarityScore() {
+        return similarityScore;
+    }
+
+    public void setSimilarityScore(double similarityScore) {
+        this.similarityScore = similarityScore;
     }
 
     public String getExtension() {

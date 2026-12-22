@@ -43,7 +43,7 @@ public class StorageAnalyticsLineChart extends View {
     private void init(Context context) {
         internalColor = ContextCompat.getColor(context, R.color.accent_primary);
         sdColor = ContextCompat.getColor(context, R.color.accent_secondary);
-        usbColor = ContextCompat.getColor(context, R.color.accent_tertiary);
+        usbColor = ContextCompat.getColor(context, R.color.accent_primary);
 
         gridPaint.setColor(ContextCompat.getColor(context, R.color.divider));
         gridPaint.setStrokeWidth(2f);

@@ -1,5 +1,7 @@
 package com.fileguard.app;
 
+import com.fileguard.app.security.fileencryption.DecryptionResult;
+import com.fileguard.app.security.fileencryption.EncryptionResult;
 import com.fileguard.app.security.fileencryption.FileCryptoEngine;
 import com.fileguard.app.security.fileencryption.FileKeyDerivationManager;
 
@@ -8,6 +10,7 @@ import org.junit.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.spec.SecretKeySpec;
 
@@ -54,5 +57,59 @@ public class FileCryptoEngineTest {
             }
         }
         assertFalse(identical);
+    }
+
+    @Test
+    public void testEncryptionDecryptionRoundTrip() {
+        String plaintext = "Milestone 3 Secret Data: AES-256-GCM streaming encryption verified.";
+        byte[] plainBytes = plaintext.getBytes(StandardCharsets.UTF_8);
+        char[] password = "StrongPassword#2026".toCharArray();
+
+        ByteArrayInputStream in = new ByteArrayInputStream(plainBytes);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        AtomicBoolean cancel = new AtomicBoolean(false);
+
+        EncryptionResult encResult = FileCryptoEngine.encrypt(
+                null, in, out, plainBytes.length, password, "test.txt", "text/plain", cancel, null
+        );
+
+        assertTrue(encResult.isSuccess());
+
+        byte[] cipherData = out.toByteArray();
+        ByteArrayInputStream cipherIn = new ByteArrayInputStream(cipherData);
+        ByteArrayOutputStream plainOut = new ByteArrayOutputStream();
+
+        DecryptionResult decResult = FileCryptoEngine.decrypt(
+                null, cipherIn, plainOut, cipherData.length, password, cancel, null
+        );
+
+        assertTrue(decResult.isSuccess());
+        assertEquals("test.txt", decResult.getOriginalFilename());
+        assertArrayEquals(plainBytes, plainOut.toByteArray());
+    }
+
+    @Test
+    public void testIncorrectPasswordFailsDecryption() {
+        String plaintext = "Confidential Payload";
+        byte[] plainBytes = plaintext.getBytes(StandardCharsets.UTF_8);
+        char[] correctPassword = "CorrectPassword123".toCharArray();
+        char[] wrongPassword = "WrongPassword999!".toCharArray();
+
+        ByteArrayInputStream in = new ByteArrayInputStream(plainBytes);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        AtomicBoolean cancel = new AtomicBoolean(false);
+
+        FileCryptoEngine.encrypt(null, in, out, plainBytes.length, correctPassword, "secret.txt", "text/plain", cancel, null);
+
+        byte[] cipherData = out.toByteArray();
+        ByteArrayInputStream cipherIn = new ByteArrayInputStream(cipherData);
+        ByteArrayOutputStream plainOut = new ByteArrayOutputStream();
+
+        DecryptionResult decResult = FileCryptoEngine.decrypt(
+                null, cipherIn, plainOut, cipherData.length, wrongPassword, cancel, null
+        );
+
+        assertFalse(decResult.isSuccess());
     }
 }
