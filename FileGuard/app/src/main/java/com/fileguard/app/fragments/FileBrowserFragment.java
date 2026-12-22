@@ -432,9 +432,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     private void observeViewModel() {
         viewModel.getFiles().observe(getViewLifecycleOwner(), list -> {
             fileAdapter.setItems(list);
-            if (layoutEmpty != null) {
-                layoutEmpty.setVisibility((list == null || list.isEmpty()) ? View.VISIBLE : View.GONE);
-            }
+            updateLoadingAndEmptyState();
         });
 
         viewModel.getCurrentFolderName().observe(getViewLifecycleOwner(), name -> {
@@ -471,9 +469,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         });
 
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
-            if (layoutLoading != null) {
-                layoutLoading.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
-            }
+            updateLoadingAndEmptyState();
         });
 
         viewModel.getIsGridView().observe(getViewLifecycleOwner(), isGrid -> {
@@ -521,6 +517,19 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 viewModel.clearErrorMessage();
             }
         });
+    }
+
+    private void updateLoadingAndEmptyState() {
+        boolean loading = Boolean.TRUE.equals(viewModel.getIsLoading().getValue());
+        List<FileItem> list = viewModel.getFiles().getValue();
+        boolean isEmpty = (list == null || list.isEmpty());
+
+        if (layoutLoading != null) {
+            layoutLoading.setVisibility(loading ? View.VISIBLE : View.GONE);
+        }
+        if (layoutEmpty != null) {
+            layoutEmpty.setVisibility((!loading && isEmpty) ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void renderBreadcrumbs() {

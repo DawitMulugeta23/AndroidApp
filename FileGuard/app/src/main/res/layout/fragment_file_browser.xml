@@ -39,7 +39,7 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Switch View Mode"
                         android:src="@drawable/ic_files"
-                        app:tint="@color/text_primary" />
+                        app:tint="@color/text_secondary" />
 
                     <!-- Sort / Filter Options -->
                     <ImageButton
@@ -49,7 +49,7 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Sort and Filter"
                         android:src="@drawable/ic_settings"
-                        app:tint="@color/text_primary" />
+                        app:tint="@color/text_secondary" />
 
                     <!-- SAF Tree Picker Button (hidden in internal selection modes) -->
                     <ImageButton

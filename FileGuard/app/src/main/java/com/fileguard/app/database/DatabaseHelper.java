@@ -95,4 +95,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         super.onConfigure(db);
         db.setForeignKeyConstraintsEnabled(true);
     }
+
+    @Override
+    public void onOpen(SQLiteDatabase db) {
+        super.onOpen(db);
+        try {
+            db.execSQL(DatabaseContract.StorageDeviceHistoryTable.CREATE_TABLE_SQL);
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Unable to verify storage_device_history table: " + e.getMessage());
+        }
+    }
 }

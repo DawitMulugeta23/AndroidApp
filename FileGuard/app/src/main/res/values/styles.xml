@@ -142,6 +142,7 @@
         <item name="titleTextColor">@color/text_primary</item>
         <item name="subtitleTextAppearance">@style/TextAppearance.FileGuard.Caption</item>
         <item name="subtitleTextColor">@color/text_secondary</item>
+        <item name="navigationIconTint">@color/text_secondary</item>
     </style>
 
     <!-- Progress Indicator -->
