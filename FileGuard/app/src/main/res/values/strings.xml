@@ -42,7 +42,7 @@
     <!-- Quick Access & Screen Titles -->
     <string name="title_browse_files">Browse Files</string>
     <string name="title_file_manager">File Manager</string>
-    <string name="desc_browse_files">Explore device files &amp; folders</string>
+    <string name="desc_browse_files">Browse files &amp; folders</string>
 
     <string name="title_duplicate_scanner">Duplicates</string>
     <string name="title_duplicate_summary">Duplicate Storage Summary</string>
