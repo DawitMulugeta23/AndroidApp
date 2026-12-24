@@ -219,8 +219,8 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginHorizontal="@dimen/spacing_xs"
-                            android:text="@string/btn_cancel"
+                            android:layout_marginStart="@dimen/spacing_xs"
+                            android:text="Cancel Scan"
                             android:visibility="gone" />
 
                         <com.google.android.material.button.MaterialButton

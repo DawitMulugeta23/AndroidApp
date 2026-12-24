@@ -193,7 +193,10 @@ public class DuplicateDetectionFragment extends BaseFragment {
                 progressScan.setVisibility(active ? View.VISIBLE : View.GONE);
                 if (active) progressScan.setIndeterminate(true);
             }
-            if (btnTriggerScan != null) btnTriggerScan.setEnabled(!active);
+            if (btnTriggerScan != null) {
+                btnTriggerScan.setEnabled(!active);
+                btnTriggerScan.setVisibility(active ? View.GONE : View.VISIBLE);
+            }
             if (btnConfigureScan != null) btnConfigureScan.setEnabled(!active);
             if (btnCancelScan != null) btnCancelScan.setVisibility(active ? View.VISIBLE : View.GONE);
         });
