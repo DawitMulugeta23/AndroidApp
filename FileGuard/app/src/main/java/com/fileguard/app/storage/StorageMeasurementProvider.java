@@ -29,12 +29,12 @@ public class StorageMeasurementProvider {
         List<StorageDeviceDetector.StorageDeviceRecord> measurements = new ArrayList<>();
         if (context == null) return measurements;
 
-        // 1. Internal Shared Storage (Always visible)
+        // 1. Internal Shared Storage (Always visible — matches Android System Settings via StorageStatsManager)
         try {
             File internalFile = Environment.getExternalStorageDirectory();
-            StatFs stat = new StatFs(internalFile.getPath());
-            long total = stat.getTotalBytes();
-            long free = stat.getAvailableBytes();
+            StorageStatsHelper.StorageInfo internalInfo = StorageStatsHelper.getDeviceStorageInfo(context);
+            long total = internalInfo.totalBytes;
+            long free = internalInfo.freeBytes;
 
             measurements.add(new StorageDeviceDetector.StorageDeviceRecord(
                     "internal_primary",
@@ -42,10 +42,10 @@ public class StorageMeasurementProvider {
                     StorageDeviceDetector.StorageDeviceType.INTERNAL,
                     total,
                     free,
-                    true,
-                    internalFile.getAbsolutePath(),
-                    true,
-                    "Mounted and Accessible"
+                    total > 0,
+                    internalFile != null ? internalFile.getAbsolutePath() : "",
+                    total > 0,
+                    total > 0 ? "Mounted and Accessible" : "Unavailable"
             ));
         } catch (Exception e) {
             AppLogger.e(TAG, "Error measuring internal storage", e);

@@ -126,8 +126,13 @@ public class StorageAnalyzerFragment extends BaseFragment implements LargeFilesA
                 if (tvStatFsPercent != null) tvStatFsPercent.setText(storage.usedPercentage + "% Used");
                 if (progressStatFs != null) progressStatFs.setProgress(storage.usedPercentage);
 
-                if (tvStatFsUsed != null) tvStatFsUsed.setText("Used: " + StorageStatsHelper.formatBytes(storage.usedBytes));
-                if (tvStatFsFree != null) tvStatFsFree.setText("Free: " + StorageStatsHelper.formatBytes(storage.freeBytes));
+                if (tvStatFsUsed != null) {
+                    tvStatFsUsed.setText("Used: " + StorageStatsHelper.formatStorageBytes(storage.usedBytes)
+                            + " / " + StorageStatsHelper.formatStorageBytes(storage.totalBytes));
+                }
+                if (tvStatFsFree != null) {
+                    tvStatFsFree.setText("Free: " + StorageStatsHelper.formatStorageBytes(storage.freeBytes));
+                }
             }
 
             // 2. Health Badge

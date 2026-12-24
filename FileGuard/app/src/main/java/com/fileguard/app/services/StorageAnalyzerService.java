@@ -52,7 +52,7 @@ public class StorageAnalyzerService {
     }
 
     public StorageStatsHelper.StorageInfo getStorageInfo() {
-        return StorageStatsHelper.getDeviceStorageInfo();
+        return StorageStatsHelper.getDeviceStorageInfo(context);
     }
 
     public StorageAnalysisSummary performFullStorageAnalysis(long minLargeFileSizeBytes) {

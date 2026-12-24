@@ -56,9 +56,11 @@ public class StorageDeviceDetector {
             this.volumeName = volumeName != null ? volumeName : "Storage";
             this.deviceType = deviceType != null ? deviceType : StorageDeviceType.INTERNAL;
             this.totalBytes = Math.max(0, totalBytes);
-            this.freeBytes = Math.max(0, freeBytes);
-            this.usedBytes = Math.max(0, totalBytes - freeBytes);
-            this.usedPercentage = totalBytes > 0 ? (int) ((usedBytes * 100) / totalBytes) : 0;
+            this.freeBytes = Math.max(0, Math.min(freeBytes, this.totalBytes));
+            this.usedBytes = Math.max(0, this.totalBytes - this.freeBytes);
+            this.usedPercentage = this.totalBytes > 0
+                    ? (int) Math.min(100, Math.round((this.usedBytes * 100.0) / this.totalBytes))
+                    : 0;
             this.mounted = mounted;
             this.mountPath = mountPath != null ? mountPath : "";
             this.browseable = browseable;
@@ -110,15 +112,15 @@ public class StorageDeviceDetector {
         }
 
         public String getFormattedTotal() {
-            return StorageStatsHelper.formatBytes(totalBytes);
+            return StorageStatsHelper.formatStorageBytes(totalBytes);
         }
 
         public String getFormattedFree() {
-            return StorageStatsHelper.formatBytes(freeBytes);
+            return StorageStatsHelper.formatStorageBytes(freeBytes);
         }
 
         public String getFormattedUsed() {
-            return StorageStatsHelper.formatBytes(usedBytes);
+            return StorageStatsHelper.formatStorageBytes(usedBytes);
         }
     }
 
@@ -126,12 +128,12 @@ public class StorageDeviceDetector {
         List<StorageDeviceRecord> devices = new ArrayList<>();
         if (context == null) return devices;
 
-        // 1. Detect Primary Internal Shared Storage
+        // 1. Detect Primary Internal Shared Storage (matches Android System Settings via StorageStatsManager)
         try {
             File internalFile = Environment.getExternalStorageDirectory();
-            StatFs stat = new StatFs(internalFile.getPath());
-            long total = stat.getTotalBytes();
-            long free = stat.getAvailableBytes();
+            StorageStatsHelper.StorageInfo internalInfo = StorageStatsHelper.getDeviceStorageInfo(context);
+            long total = internalInfo.totalBytes;
+            long free = internalInfo.freeBytes;
 
             devices.add(new StorageDeviceRecord(
                     "internal_primary",
@@ -139,10 +141,10 @@ public class StorageDeviceDetector {
                     StorageDeviceType.INTERNAL,
                     total,
                     free,
-                    true,
-                    internalFile.getAbsolutePath(),
-                    true,
-                    "Mounted and Accessible"
+                    total > 0,
+                    internalFile != null ? internalFile.getAbsolutePath() : "",
+                    total > 0,
+                    total > 0 ? "Mounted and Accessible" : "Unavailable"
             ));
         } catch (Exception e) {
             AppLogger.e(TAG, "Error detecting internal storage", e);

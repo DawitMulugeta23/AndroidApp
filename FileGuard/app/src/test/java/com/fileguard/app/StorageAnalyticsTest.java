@@ -50,4 +50,19 @@ public class StorageAnalyticsTest {
         assertFalse(alert1);
         assertTrue(alert2);
     }
+
+    @Test
+    public void testDecimalStorageFormattingAndRounding() {
+        long total32Gb = 32_000_000_000L;
+        long freeBytes = 1_700_000_000L; // ~94.6875% used -> rounds to 95%, not truncated 94%
+        StorageDeviceDetector.StorageDeviceRecord rec = new StorageDeviceDetector.StorageDeviceRecord(
+                "internal_primary", "Internal Shared Storage", StorageDeviceDetector.StorageDeviceType.INTERNAL,
+                total32Gb, freeBytes, true, "/storage/emulated/0", true, "Mounted"
+        );
+
+        assertEquals("32.0 GB", rec.getFormattedTotal());
+        assertEquals("1.70 GB", rec.getFormattedFree());
+        assertEquals("30.3 GB", rec.getFormattedUsed());
+        assertEquals(95, rec.getUsedPercentage());
+    }
 }
