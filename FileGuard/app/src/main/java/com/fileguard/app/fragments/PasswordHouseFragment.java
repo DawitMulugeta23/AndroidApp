@@ -25,11 +25,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fileguard.app.R;
-import com.fileguard.app.adapters.CustomFieldsAdapter;
 import com.fileguard.app.adapters.PasswordEntryAdapter;
 import com.fileguard.app.models.PasswordEntry;
 import com.fileguard.app.security.passwordhouse.ClipboardProtectionManager;
 import com.fileguard.app.security.passwordhouse.PasswordCredentialPayload;
+import com.fileguard.app.security.passwordhouse.PasswordCustomField;
 import com.fileguard.app.security.passwordhouse.PasswordStrengthAnalyzer;
 import com.fileguard.app.security.passwordhouse.VaultLockManager;
 import com.fileguard.app.viewmodels.PasswordHouseViewModel;
@@ -38,7 +38,9 @@ import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -325,37 +327,39 @@ public class PasswordHouseFragment extends BaseFragment {
         View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_add_edit_credential, null);
 
         TextView tvTitle = dialogView.findViewById(R.id.tv_dialog_title);
+        TextInputLayout tilTitle = dialogView.findViewById(R.id.til_cred_title);
+        TextInputLayout tilPwd = dialogView.findViewById(R.id.til_cred_password);
         TextInputEditText etTitle = dialogView.findViewById(R.id.et_cred_title);
-        TextInputEditText etCategory = dialogView.findViewById(R.id.et_cred_category);
         TextInputEditText etUser = dialogView.findViewById(R.id.et_cred_username);
-        TextInputEditText etEmail = dialogView.findViewById(R.id.et_cred_email);
         TextInputEditText etPwd = dialogView.findViewById(R.id.et_cred_password);
         TextView tvStrength = dialogView.findViewById(R.id.tv_cred_strength);
-        TextInputEditText etWeb = dialogView.findViewById(R.id.et_cred_website);
-        TextInputEditText etPkg = dialogView.findViewById(R.id.et_cred_package);
-        TextInputEditText etNotes = dialogView.findViewById(R.id.et_cred_notes);
-        RecyclerView rvCustomFields = dialogView.findViewById(R.id.rv_dialog_custom_fields);
 
-        CustomFieldsAdapter customAdapter = new CustomFieldsAdapter();
-        if (rvCustomFields != null) {
-            rvCustomFields.setLayoutManager(new LinearLayoutManager(requireContext()));
-            rvCustomFields.setAdapter(customAdapter);
-        }
+        // Preserve any existing metadata when editing an older entry
+        String existingCategory = "General";
+        String existingEmail = "";
+        String existingWeb = "";
+        String existingPkg = "";
+        String existingNotes = "";
+        List<PasswordCustomField> existingCustomFields = new ArrayList<>();
 
         if (existingEntry != null) {
             if (tvTitle != null) tvTitle.setText("Edit Credential");
             if (etTitle != null) etTitle.setText(existingEntry.getTitle());
-            if (etCategory != null) etCategory.setText(existingEntry.getCategory());
+            if (existingEntry.getCategory() != null && !existingEntry.getCategory().isEmpty()) {
+                existingCategory = existingEntry.getCategory();
+            }
 
             PasswordCredentialPayload payload = viewModel.decryptPayloadForEntry(existingEntry);
             if (payload != null) {
                 if (etUser != null) etUser.setText(payload.getUsername());
-                if (etEmail != null) etEmail.setText(payload.getEmail());
                 if (etPwd != null) etPwd.setText(payload.getPassword());
-                if (etWeb != null) etWeb.setText(payload.getWebsiteUrl());
-                if (etPkg != null) etPkg.setText(payload.getAppPackageName());
-                if (etNotes != null) etNotes.setText(payload.getNotes());
-                customAdapter.setFields(payload.getCustomFields());
+                existingEmail = payload.getEmail() != null ? payload.getEmail() : "";
+                existingWeb = payload.getWebsiteUrl() != null ? payload.getWebsiteUrl() : "";
+                existingPkg = payload.getAppPackageName() != null ? payload.getAppPackageName() : "";
+                existingNotes = payload.getNotes() != null ? payload.getNotes() : "";
+                if (payload.getCustomFields() != null) {
+                    existingCustomFields = new ArrayList<>(payload.getCustomFields());
+                }
             }
         }
 
@@ -375,7 +379,12 @@ public class PasswordHouseFragment extends BaseFragment {
             });
         }
 
-        dialogView.findViewById(R.id.btn_add_custom_field).setOnClickListener(v -> customAdapter.addField());
+        final String catToSave = existingCategory;
+        final String emailToSave = existingEmail;
+        final String webToSave = existingWeb;
+        final String pkgToSave = existingPkg;
+        final String notesToSave = existingNotes;
+        final List<PasswordCustomField> customFieldsToSave = existingCustomFields;
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setView(dialogView)
@@ -383,22 +392,26 @@ public class PasswordHouseFragment extends BaseFragment {
 
         dialogView.findViewById(R.id.btn_cancel_cred).setOnClickListener(v -> dialog.dismiss());
         dialogView.findViewById(R.id.btn_save_cred).setOnClickListener(v -> {
-            String title = etTitle != null && etTitle.getText() != null ? etTitle.getText().toString().trim() : "";
-            if (title.isEmpty()) {
-                Toast.makeText(requireContext(), "Please enter a service name", Toast.LENGTH_SHORT).show();
-                return;
-            }
+            if (tilTitle != null) tilTitle.setError(null);
+            if (tilPwd != null) tilPwd.setError(null);
 
-            String cat = etCategory != null && etCategory.getText() != null ? etCategory.getText().toString().trim() : "General";
-            String user = etUser != null && etUser.getText() != null ? etUser.getText().toString() : "";
+            String title = etTitle != null && etTitle.getText() != null ? etTitle.getText().toString().trim() : "";
+            String user = etUser != null && etUser.getText() != null ? etUser.getText().toString().trim() : "";
             String pwd = etPwd != null && etPwd.getText() != null ? etPwd.getText().toString() : "";
-            String email = etEmail != null && etEmail.getText() != null ? etEmail.getText().toString() : "";
-            String web = etWeb != null && etWeb.getText() != null ? etWeb.getText().toString() : "";
-            String pkg = etPkg != null && etPkg.getText() != null ? etPkg.getText().toString() : "";
-            String notes = etNotes != null && etNotes.getText() != null ? etNotes.getText().toString() : "";
+
+            boolean valid = true;
+            if (title.isEmpty()) {
+                if (tilTitle != null) tilTitle.setError("Please enter the app or service name");
+                valid = false;
+            }
+            if (pwd.isEmpty()) {
+                if (tilPwd != null) tilPwd.setError("Please enter the password");
+                valid = false;
+            }
+            if (!valid) return;
 
             long entryId = existingEntry != null ? existingEntry.getId() : 0;
-            viewModel.saveCredential(entryId, title, cat, user, pwd, email, web, pkg, notes, customAdapter.getFields(), () -> {
+            viewModel.saveCredential(entryId, title, catToSave, user, pwd, emailToSave, webToSave, pkgToSave, notesToSave, customFieldsToSave, () -> {
                 requireActivity().runOnUiThread(() -> {
                     Toast.makeText(requireContext(), "Credential saved successfully", Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
