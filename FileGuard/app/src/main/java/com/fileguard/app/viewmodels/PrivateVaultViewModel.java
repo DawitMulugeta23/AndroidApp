@@ -16,7 +16,9 @@ import com.fileguard.app.vault.PrivateVaultRepositoryImpl;
 import com.fileguard.app.vault.VaultFile;
 import com.fileguard.app.vault.VaultFolder;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,6 +44,7 @@ public class PrivateVaultViewModel extends AndroidViewModel {
 
     private final MasterPasswordManager masterManager;
     private final PrivateVaultRepository repository;
+    private final Deque<Long> folderBackStack = new ArrayDeque<>();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public PrivateVaultViewModel(@NonNull Application application) {
@@ -125,11 +128,30 @@ public class PrivateVaultViewModel extends AndroidViewModel {
 
     public void lockVault() {
         masterManager.lockVault();
+        folderBackStack.clear();
+        currentFolderId.setValue(0L);
         isUnlocked.setValue(false);
     }
 
     public void navigateToFolder(long folderId) {
+        long current = currentFolderId.getValue() != null ? currentFolderId.getValue() : 0L;
+        if (folderId != current) {
+            folderBackStack.push(current);
+        }
         currentFolderId.setValue(folderId);
+        if (Boolean.TRUE.equals(isUnlocked.getValue())) {
+            executor.execute(this::loadCurrentFolderInternal);
+        }
+    }
+
+    public boolean canNavigateUp() {
+        return !folderBackStack.isEmpty();
+    }
+
+    public void navigateUp() {
+        if (folderBackStack.isEmpty()) return;
+        long parentId = folderBackStack.pop();
+        currentFolderId.setValue(parentId);
         if (Boolean.TRUE.equals(isUnlocked.getValue())) {
             executor.execute(this::loadCurrentFolderInternal);
         }

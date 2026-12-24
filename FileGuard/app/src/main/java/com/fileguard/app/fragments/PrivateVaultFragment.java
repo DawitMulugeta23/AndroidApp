@@ -14,6 +14,7 @@ import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -80,6 +81,21 @@ public class PrivateVaultFragment extends BaseFragment implements VaultFileAdapt
         initViews(view);
         setupActions(view);
         observeViewModel();
+
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (Boolean.TRUE.equals(viewModel.getIsUnlocked().getValue()) && viewModel.canNavigateUp()) {
+                    viewModel.navigateUp();
+                    return;
+                }
+                setEnabled(false);
+                requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                if (isAdded()) {
+                    setEnabled(true);
+                }
+            }
+        });
 
         viewModel.checkVaultState();
     }

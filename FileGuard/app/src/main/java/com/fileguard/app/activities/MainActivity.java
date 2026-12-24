@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -32,6 +33,7 @@ public class MainActivity extends AppCompatActivity {
 
     private AppNavigator navigator;
     private BottomNavigationView bottomNavigationView;
+    private OnBackPressedCallback mainBackCallback;
     private ActivityResultLauncher<String[]> storagePermissionLauncher;
 
     @Override
@@ -56,6 +58,9 @@ public class MainActivity extends AppCompatActivity {
         // Setup Bottom Navigation View
         setupBottomNavigation();
 
+        // Setup system / gesture back navigation (no on-screen back button required)
+        setupBackNavigation();
+
         // Verify architecture components initialization
         initArchitectureFoundation();
 
@@ -66,6 +71,36 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState == null) {
             navigator.navigateTo(NavigationDestination.HOME);
         }
+        updateBackCallbackState();
+    }
+
+    private void setupBackNavigation() {
+        mainBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                FragmentManager fm = getSupportFragmentManager();
+                if (fm.getBackStackEntryCount() > 0) {
+                    fm.popBackStack();
+                    return;
+                }
+                if (bottomNavigationView != null && bottomNavigationView.getSelectedItemId() != R.id.nav_home) {
+                    bottomNavigationView.setSelectedItemId(R.id.nav_home);
+                    return;
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, mainBackCallback);
+        getSupportFragmentManager().addOnBackStackChangedListener(this::updateBackCallbackState);
+    }
+
+    private void updateBackCallbackState() {
+        if (mainBackCallback == null) return;
+        boolean hasBackStack = getSupportFragmentManager().getBackStackEntryCount() > 0;
+        boolean notOnHome = bottomNavigationView != null
+                && bottomNavigationView.getSelectedItemId() != R.id.nav_home;
+        mainBackCallback.setEnabled(hasBackStack || notOnHome);
     }
 
     private void setupPermissionLauncher() {
@@ -97,23 +132,27 @@ public class MainActivity extends AppCompatActivity {
 
         bottomNavigationView.setOnItemSelectedListener(item -> {
             int itemId = item.getItemId();
+            boolean handled = false;
             if (itemId == R.id.nav_home) {
                 navigator.navigateTo(NavigationDestination.HOME);
-                return true;
+                handled = true;
             } else if (itemId == R.id.nav_files) {
                 navigator.navigateTo(NavigationDestination.FILES);
-                return true;
+                handled = true;
             } else if (itemId == R.id.nav_duplicates) {
                 navigator.navigateTo(NavigationDestination.DUPLICATES);
-                return true;
+                handled = true;
             } else if (itemId == R.id.nav_passwords) {
                 navigator.navigateTo(NavigationDestination.PASSWORD_HOUSE);
-                return true;
+                handled = true;
             } else if (itemId == R.id.nav_security) {
                 navigator.navigateTo(NavigationDestination.SECURITY);
-                return true;
+                handled = true;
             }
-            return false;
+            if (handled && mainBackCallback != null) {
+                mainBackCallback.setEnabled(itemId != R.id.nav_home);
+            }
+            return handled;
         });
     }
 

@@ -223,6 +223,9 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             callback.setEnabled(false);
         }
         requireActivity().getOnBackPressedDispatcher().onBackPressed();
+        if (callback != null && isAdded()) {
+            callback.setEnabled(true);
+        }
     }
 
     private boolean isSelectionMode() {
