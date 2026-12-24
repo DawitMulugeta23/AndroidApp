@@ -32,6 +32,7 @@ public class DatabaseMigrationHandler {
             case 2:
             case 3:
             case 4:
+            case 5:
                 ensureSchemaComplete(db);
                 break;
             default:
@@ -324,6 +325,11 @@ public class DatabaseMigrationHandler {
         ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_VERIFICATION_IV, "BLOB");
         ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_KEY_HASH, "BLOB");
         ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_KEY_SALT, "BLOB");
+        ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_PASSWORD, "BLOB");
+        ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_PASSWORD_IV, "BLOB");
+        ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_RECOVERY, "BLOB");
+        ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_RECOVERY_IV, "BLOB");
+        ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_CONFIRMED, "INTEGER NOT NULL DEFAULT 0");
         ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_AUTO_LOCK_SECONDS, "INTEGER NOT NULL DEFAULT 300");
         ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_BIOMETRIC_ENABLED, "INTEGER NOT NULL DEFAULT 0");
         ensureColumn(db, pvc, pvcCols, DatabaseContract.PasswordVaultConfigTable.COLUMN_CREATED_AT, "INTEGER NOT NULL DEFAULT 0");

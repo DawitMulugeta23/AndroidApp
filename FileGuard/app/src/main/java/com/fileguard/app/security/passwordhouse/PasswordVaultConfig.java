@@ -14,6 +14,11 @@ public class PasswordVaultConfig {
     private final byte[] verificationIv;
     private final byte[] recoveryKeyHash;
     private final byte[] recoveryKeySalt;
+    private final byte[] wrappedDekPassword;
+    private final byte[] wrappedDekPasswordIv;
+    private final byte[] wrappedDekRecovery;
+    private final byte[] wrappedDekRecoveryIv;
+    private final boolean recoveryConfirmed;
     private final int autoLockSeconds;
     private final boolean biometricEnabled;
     private final long createdAt;
@@ -22,6 +27,18 @@ public class PasswordVaultConfig {
     public PasswordVaultConfig(long id, int vaultVersion, String kdfAlgorithm, int kdfIterations,
                               byte[] salt, byte[] verificationBlob, byte[] verificationIv,
                               byte[] recoveryKeyHash, byte[] recoveryKeySalt, int autoLockSeconds,
+                              boolean biometricEnabled, long createdAt, long updatedAt) {
+        this(id, vaultVersion, kdfAlgorithm, kdfIterations, salt, verificationBlob, verificationIv,
+                recoveryKeyHash, recoveryKeySalt, null, null, null, null, false,
+                autoLockSeconds, biometricEnabled, createdAt, updatedAt);
+    }
+
+    public PasswordVaultConfig(long id, int vaultVersion, String kdfAlgorithm, int kdfIterations,
+                              byte[] salt, byte[] verificationBlob, byte[] verificationIv,
+                              byte[] recoveryKeyHash, byte[] recoveryKeySalt,
+                              byte[] wrappedDekPassword, byte[] wrappedDekPasswordIv,
+                              byte[] wrappedDekRecovery, byte[] wrappedDekRecoveryIv,
+                              boolean recoveryConfirmed, int autoLockSeconds,
                               boolean biometricEnabled, long createdAt, long updatedAt) {
         this.id = id;
         this.vaultVersion = vaultVersion;
@@ -32,6 +49,11 @@ public class PasswordVaultConfig {
         this.verificationIv = verificationIv;
         this.recoveryKeyHash = recoveryKeyHash;
         this.recoveryKeySalt = recoveryKeySalt;
+        this.wrappedDekPassword = wrappedDekPassword;
+        this.wrappedDekPasswordIv = wrappedDekPasswordIv;
+        this.wrappedDekRecovery = wrappedDekRecovery;
+        this.wrappedDekRecoveryIv = wrappedDekRecoveryIv;
+        this.recoveryConfirmed = recoveryConfirmed;
         this.autoLockSeconds = autoLockSeconds;
         this.biometricEnabled = biometricEnabled;
         this.createdAt = createdAt;
@@ -74,6 +96,26 @@ public class PasswordVaultConfig {
         return recoveryKeySalt;
     }
 
+    public byte[] getWrappedDekPassword() {
+        return wrappedDekPassword;
+    }
+
+    public byte[] getWrappedDekPasswordIv() {
+        return wrappedDekPasswordIv;
+    }
+
+    public byte[] getWrappedDekRecovery() {
+        return wrappedDekRecovery;
+    }
+
+    public byte[] getWrappedDekRecoveryIv() {
+        return wrappedDekRecoveryIv;
+    }
+
+    public boolean isRecoveryConfirmed() {
+        return recoveryConfirmed;
+    }
+
     public int getAutoLockSeconds() {
         return autoLockSeconds;
     }
@@ -88,5 +130,12 @@ public class PasswordVaultConfig {
 
     public long getUpdatedAt() {
         return updatedAt;
+    }
+
+    public boolean hasWrappedDataKey() {
+        return vaultVersion >= 2
+                && wrappedDekPassword != null && wrappedDekPasswordIv != null
+                && wrappedDekRecovery != null && wrappedDekRecoveryIv != null
+                && recoveryKeySalt != null;
     }
 }

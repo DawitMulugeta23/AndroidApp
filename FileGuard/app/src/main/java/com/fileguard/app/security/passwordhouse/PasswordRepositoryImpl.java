@@ -29,6 +29,9 @@ public class PasswordRepositoryImpl implements PasswordRepository {
         if (config == null) return;
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
+        // Always target the explicit config id (defaulting to row 1) so CONFLICT_REPLACE
+        // atomically updates the active row without appending duplicates or deleting other rows.
+        values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_ID, config.getId() > 0 ? config.getId() : 1L);
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_VAULT_VERSION, config.getVaultVersion());
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_KDF_ALGORITHM, config.getKdfAlgorithm());
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_KDF_ITERATIONS, config.getKdfIterations());
@@ -37,6 +40,11 @@ public class PasswordRepositoryImpl implements PasswordRepository {
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_VERIFICATION_IV, config.getVerificationIv());
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_KEY_HASH, config.getRecoveryKeyHash());
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_KEY_SALT, config.getRecoveryKeySalt());
+        values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_PASSWORD, config.getWrappedDekPassword());
+        values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_PASSWORD_IV, config.getWrappedDekPasswordIv());
+        values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_RECOVERY, config.getWrappedDekRecovery());
+        values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_RECOVERY_IV, config.getWrappedDekRecoveryIv());
+        values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_CONFIRMED, config.isRecoveryConfirmed() ? 1 : 0);
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_AUTO_LOCK_SECONDS, config.getAutoLockSeconds());
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_BIOMETRIC_ENABLED, config.isBiometricEnabled() ? 1 : 0);
         values.put(DatabaseContract.PasswordVaultConfigTable.COLUMN_CREATED_AT, config.getCreatedAt());
@@ -48,7 +56,9 @@ public class PasswordRepositoryImpl implements PasswordRepository {
     @Override
     public PasswordVaultConfig getVaultConfig() {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
-        try (Cursor cursor = db.query(DatabaseContract.PasswordVaultConfigTable.TABLE_NAME, null, null, null, null, null, null)) {
+        // Always read the earliest row (row 1) deterministically; never delete extra rows.
+        try (Cursor cursor = db.query(DatabaseContract.PasswordVaultConfigTable.TABLE_NAME, null, null, null, null, null,
+                DatabaseContract.PasswordVaultConfigTable.COLUMN_ID + " ASC", "1")) {
             if (cursor != null && cursor.moveToFirst()) {
                 long id = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_ID));
                 int ver = cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_VAULT_VERSION));
@@ -59,17 +69,32 @@ public class PasswordRepositoryImpl implements PasswordRepository {
                 byte[] iv = cursor.getBlob(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_VERIFICATION_IV));
                 byte[] recHash = cursor.getBlob(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_KEY_HASH));
                 byte[] recSalt = cursor.getBlob(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_KEY_SALT));
+                byte[] wrappedPw = getOptionalBlob(cursor, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_PASSWORD);
+                byte[] wrappedPwIv = getOptionalBlob(cursor, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_PASSWORD_IV);
+                byte[] wrappedRec = getOptionalBlob(cursor, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_RECOVERY);
+                byte[] wrappedRecIv = getOptionalBlob(cursor, DatabaseContract.PasswordVaultConfigTable.COLUMN_WRAPPED_DEK_RECOVERY_IV);
+                int recConfIdx = cursor.getColumnIndex(DatabaseContract.PasswordVaultConfigTable.COLUMN_RECOVERY_CONFIRMED);
+                boolean recConfirmed = recConfIdx != -1 && cursor.getInt(recConfIdx) == 1;
                 int lockSec = cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_AUTO_LOCK_SECONDS));
                 boolean bio = cursor.getInt(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_BIOMETRIC_ENABLED)) == 1;
                 long created = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_CREATED_AT));
                 long updated = cursor.getLong(cursor.getColumnIndexOrThrow(DatabaseContract.PasswordVaultConfigTable.COLUMN_UPDATED_AT));
 
-                return new PasswordVaultConfig(id, ver, alg, iter, salt, blob, iv, recHash, recSalt, lockSec, bio, created, updated);
+                return new PasswordVaultConfig(id, ver, alg, iter, salt, blob, iv, recHash, recSalt,
+                        wrappedPw, wrappedPwIv, wrappedRec, wrappedRecIv, recConfirmed, lockSec, bio, created, updated);
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error fetching vault config", e);
         }
         return null;
+    }
+
+    private byte[] getOptionalBlob(Cursor cursor, String columnName) {
+        int idx = cursor.getColumnIndex(columnName);
+        if (idx == -1 || cursor.isNull(idx)) {
+            return null;
+        }
+        return cursor.getBlob(idx);
     }
 
     @Override

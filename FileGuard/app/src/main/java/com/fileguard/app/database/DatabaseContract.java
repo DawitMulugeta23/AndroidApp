@@ -21,7 +21,7 @@ package com.fileguard.app.database;
 public final class DatabaseContract {
 
     public static final String DATABASE_NAME = "fileguard.db";
-    public static final int DATABASE_VERSION = 4;
+    public static final int DATABASE_VERSION = 5;
 
     private DatabaseContract() {
         // Prevent instantiation
@@ -149,6 +149,11 @@ public final class DatabaseContract {
         public static final String COLUMN_VERIFICATION_IV = "verification_iv";
         public static final String COLUMN_RECOVERY_KEY_HASH = "recovery_key_hash";
         public static final String COLUMN_RECOVERY_KEY_SALT = "recovery_key_salt";
+        public static final String COLUMN_WRAPPED_DEK_PASSWORD = "wrapped_dek_password";
+        public static final String COLUMN_WRAPPED_DEK_PASSWORD_IV = "wrapped_dek_password_iv";
+        public static final String COLUMN_WRAPPED_DEK_RECOVERY = "wrapped_dek_recovery";
+        public static final String COLUMN_WRAPPED_DEK_RECOVERY_IV = "wrapped_dek_recovery_iv";
+        public static final String COLUMN_RECOVERY_CONFIRMED = "recovery_confirmed";
         public static final String COLUMN_AUTO_LOCK_SECONDS = "auto_lock_seconds";
         public static final String COLUMN_BIOMETRIC_ENABLED = "biometric_enabled";
         public static final String COLUMN_CREATED_AT = "created_at";
@@ -165,6 +170,11 @@ public final class DatabaseContract {
                         COLUMN_VERIFICATION_IV + " BLOB NOT NULL, " +
                         COLUMN_RECOVERY_KEY_HASH + " BLOB, " +
                         COLUMN_RECOVERY_KEY_SALT + " BLOB, " +
+                        COLUMN_WRAPPED_DEK_PASSWORD + " BLOB, " +
+                        COLUMN_WRAPPED_DEK_PASSWORD_IV + " BLOB, " +
+                        COLUMN_WRAPPED_DEK_RECOVERY + " BLOB, " +
+                        COLUMN_WRAPPED_DEK_RECOVERY_IV + " BLOB, " +
+                        COLUMN_RECOVERY_CONFIRMED + " INTEGER NOT NULL DEFAULT 0, " +
                         COLUMN_AUTO_LOCK_SECONDS + " INTEGER NOT NULL DEFAULT 300, " +
                         COLUMN_BIOMETRIC_ENABLED + " INTEGER NOT NULL DEFAULT 0, " +
                         COLUMN_CREATED_AT + " INTEGER NOT NULL, " +
