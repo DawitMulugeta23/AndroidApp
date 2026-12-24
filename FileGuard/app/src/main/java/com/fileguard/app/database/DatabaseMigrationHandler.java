@@ -30,6 +30,7 @@ public class DatabaseMigrationHandler {
             case 1:
                 break;
             case 2:
+            case 3:
                 ensureSchemaComplete(db);
                 break;
             default:
@@ -48,12 +49,78 @@ public class DatabaseMigrationHandler {
         try {
             createAllMissingTables(db);
             ensureCoreTableColumns(db);
+            rebuildLegacyIncompatibleTables(db);
             db.setTransactionSuccessful();
         } catch (Exception e) {
             AppLogger.e(TAG, "Error ensuring database schema completeness", e);
         } finally {
             db.endTransaction();
         }
+    }
+
+    /**
+     * Rebuilds tables that still carry obsolete NOT NULL columns (with no default)
+     * from very early FileGuard v1 builds so inserts succeed cleanly without losing data.
+     */
+    private void rebuildLegacyIncompatibleTables(SQLiteDatabase db) {
+        // 1. scanned_files had legacy NOT NULL content_uri / file_name
+        Set<String> sfCols = getExistingColumns(db, DatabaseContract.ScannedFilesTable.TABLE_NAME);
+        if (sfCols.contains("content_uri") || sfCols.contains("file_name")) {
+            AppLogger.i(TAG, "Rebuilding legacy scanned_files table to match current schema.");
+            db.execSQL("CREATE TABLE IF NOT EXISTS scanned_files_v3 (" +
+                    DatabaseContract.ScannedFilesTable.COLUMN_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_DOCUMENT_URI + " TEXT NOT NULL UNIQUE, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_DISPLAY_NAME + " TEXT NOT NULL, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE + " TEXT, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_EXTENSION + " TEXT, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_FILE_SIZE + " INTEGER NOT NULL, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_SHA256_HASH + " TEXT, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_LAST_MODIFIED + " INTEGER NOT NULL, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_SCAN_STATUS + " TEXT, " +
+                    DatabaseContract.ScannedFilesTable.COLUMN_LAST_SCANNED_AT + " INTEGER NOT NULL);");
+            db.execSQL("INSERT OR IGNORE INTO scanned_files_v3 (" +
+                    "document_uri, display_name, mime_type, extension, file_size, sha256_hash, last_modified, scan_status, last_scanned_at) " +
+                    "SELECT " +
+                    "COALESCE(NULLIF(document_uri, ''), content_uri), " +
+                    "COALESCE(NULLIF(display_name, ''), file_name), " +
+                    "mime_type, extension, file_size, " +
+                    "COALESCE(sha256_hash, checksum), " +
+                    "last_modified, COALESCE(scan_status, 'SCANNED'), last_scanned_at " +
+                    "FROM scanned_files WHERE COALESCE(NULLIF(document_uri, ''), content_uri) IS NOT NULL;");
+            db.execSQL("DROP TABLE IF EXISTS duplicate_group_items;");
+            db.execSQL("DROP TABLE IF EXISTS scanned_files;");
+            db.execSQL("ALTER TABLE scanned_files_v3 RENAME TO scanned_files;");
+            db.execSQL(DatabaseContract.DuplicateGroupItemsTable.CREATE_TABLE_SQL);
+        }
+
+        // 2. scan_history had legacy NOT NULL scan_type / total_files_scanned / scan_duration_ms / scanned_at
+        Set<String> shCols = getExistingColumns(db, DatabaseContract.ScanHistoryTable.TABLE_NAME);
+        if (shCols.contains("scan_type") || shCols.contains("total_files_scanned") || shCols.contains("scanned_at")) {
+            AppLogger.i(TAG, "Rebuilding legacy scan_history table to match current schema.");
+            db.execSQL("CREATE TABLE IF NOT EXISTS scan_history_v3 (" +
+                    DatabaseContract.ScanHistoryTable.COLUMN_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STARTED_AT + " INTEGER NOT NULL, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_SCAN_COMPLETED_AT + " INTEGER NOT NULL, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_SCAN_STATUS + " TEXT NOT NULL, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_FILES_EXAMINED + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_EXACT_GROUPS_FOUND + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_SIMILAR_GROUPS_FOUND + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.ScanHistoryTable.COLUMN_RECLAIMABLE_BYTES + " INTEGER NOT NULL DEFAULT 0);");
+            db.execSQL("INSERT INTO scan_history_v3 (" +
+                    "scan_started_at, scan_completed_at, scan_status, files_examined, exact_groups_found, similar_groups_found, estimated_reclaimable_bytes) " +
+                    "SELECT " +
+                    "CASE WHEN scan_started_at > 0 THEN scan_started_at ELSE scanned_at END, " +
+                    "CASE WHEN scan_completed_at > 0 THEN scan_completed_at ELSE scanned_at END, " +
+                    "COALESCE(scan_status, 'COMPLETED'), " +
+                    "CASE WHEN files_examined > 0 THEN files_examined ELSE total_files_scanned END, " +
+                    "exact_groups_found, similar_groups_found, estimated_reclaimable_bytes " +
+                    "FROM scan_history;");
+            db.execSQL("DROP TABLE IF EXISTS scan_history;");
+            db.execSQL("ALTER TABLE scan_history_v3 RENAME TO scan_history;");
+        }
+
+        // 3. Ensure duplicate_group_items exists cleanly
+        db.execSQL(DatabaseContract.DuplicateGroupItemsTable.CREATE_TABLE_SQL);
     }
 
     private void createAllMissingTables(SQLiteDatabase db) {

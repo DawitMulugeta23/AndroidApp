@@ -51,8 +51,8 @@ public class DashboardViewModel extends AndroidViewModel {
         isLoading.postValue(true);
         executor.execute(() -> {
             try {
-                // 1. Fetch real hardware storage metrics
-                StorageStatsHelper.StorageInfo storageInfo = StorageStatsHelper.getDeviceStorageInfo();
+                // 1. Fetch real hardware storage metrics (matching Android System Settings)
+                StorageStatsHelper.StorageInfo storageInfo = StorageStatsHelper.getDeviceStorageInfo(getApplication());
 
                 // 2. Fetch real repository counts from SQLite (never fabricated)
                 DatabaseHelper dbHelper = DatabaseHelper.getInstance(getApplication());

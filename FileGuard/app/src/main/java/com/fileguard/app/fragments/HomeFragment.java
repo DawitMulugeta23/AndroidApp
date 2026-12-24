@@ -193,9 +193,9 @@ public class HomeFragment extends BaseFragment {
                 progressStorage.setIndicatorColor(ContextCompat.getColor(getContext(), indicatorColor));
             }
 
-            String usedFormatted = StorageStatsHelper.formatBytes(storage.usedBytes);
-            String totalFormatted = StorageStatsHelper.formatBytes(storage.totalBytes);
-            String freeFormatted = StorageStatsHelper.formatBytes(storage.freeBytes);
+            String usedFormatted = StorageStatsHelper.formatStorageBytes(storage.usedBytes);
+            String totalFormatted = StorageStatsHelper.formatStorageBytes(storage.totalBytes);
+            String freeFormatted = StorageStatsHelper.formatStorageBytes(storage.freeBytes);
 
             if (tvStorageUsed != null) {
                 tvStorageUsed.setText(getString(R.string.storage_used_fmt, usedFormatted, totalFormatted));
