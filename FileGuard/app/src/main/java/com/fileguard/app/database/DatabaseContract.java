@@ -21,7 +21,7 @@ package com.fileguard.app.database;
 public final class DatabaseContract {
 
     public static final String DATABASE_NAME = "fileguard.db";
-    public static final int DATABASE_VERSION = 3;
+    public static final int DATABASE_VERSION = 4;
 
     private DatabaseContract() {
         // Prevent instantiation

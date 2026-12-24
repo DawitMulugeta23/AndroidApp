@@ -85,13 +85,13 @@ public class PasswordRepositoryImpl implements PasswordRepository {
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_TITLE, entry.getTitle());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_USERNAME, entry.getUsername());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_ENCRYPTED_PASSWORD_BLOB, entry.getEncryptedPasswordBlob());
-        values.put(DatabaseContract.PasswordEntriesTable.COLUMN_SALT, entry.getSalt());
+        values.put(DatabaseContract.PasswordEntriesTable.COLUMN_SALT, entry.getSalt() != null ? entry.getSalt() : new byte[0]);
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_IV, entry.getIv());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_CATEGORY, entry.getCategory());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_CREATED_AT, entry.getCreatedAt());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_UPDATED_AT, entry.getUpdatedAt());
 
-        return db.insert(DatabaseContract.PasswordEntriesTable.TABLE_NAME, null, values);
+        return db.insertOrThrow(DatabaseContract.PasswordEntriesTable.TABLE_NAME, null, values);
     }
 
     @Override
@@ -102,7 +102,7 @@ public class PasswordRepositoryImpl implements PasswordRepository {
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_TITLE, entry.getTitle());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_USERNAME, entry.getUsername());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_ENCRYPTED_PASSWORD_BLOB, entry.getEncryptedPasswordBlob());
-        values.put(DatabaseContract.PasswordEntriesTable.COLUMN_SALT, entry.getSalt());
+        values.put(DatabaseContract.PasswordEntriesTable.COLUMN_SALT, entry.getSalt() != null ? entry.getSalt() : new byte[0]);
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_IV, entry.getIv());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_CATEGORY, entry.getCategory());
         values.put(DatabaseContract.PasswordEntriesTable.COLUMN_UPDATED_AT, System.currentTimeMillis());

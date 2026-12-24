@@ -31,6 +31,7 @@ public class DatabaseMigrationHandler {
                 break;
             case 2:
             case 3:
+            case 4:
                 ensureSchemaComplete(db);
                 break;
             default:
@@ -119,8 +120,100 @@ public class DatabaseMigrationHandler {
             db.execSQL("ALTER TABLE scan_history_v3 RENAME TO scan_history;");
         }
 
-        // 3. Ensure duplicate_group_items exists cleanly
+        // 3. password_entries may have legacy NOT NULL salt or extra legacy NOT NULL columns
+        if (needsPasswordEntriesRebuild(db)) {
+            AppLogger.i(TAG, "Rebuilding legacy password_entries table to match current schema.");
+            Set<String> peCols = getExistingColumns(db, DatabaseContract.PasswordEntriesTable.TABLE_NAME);
+            db.execSQL("CREATE TABLE IF NOT EXISTS password_entries_v4 (" +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_TITLE + " TEXT NOT NULL, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_USERNAME + " TEXT, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_ENCRYPTED_PASSWORD_BLOB + " BLOB NOT NULL, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_SALT + " BLOB, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_IV + " BLOB NOT NULL, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_CATEGORY + " TEXT, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_WEBSITE_URL + " TEXT, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_APP_PACKAGE_NAME + " TEXT, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_EMAIL + " TEXT, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_IS_FAVORITE + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_LAST_ACCESSED_AT + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_EXPIRATION_TIMESTAMP + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_REMINDER_DAYS + " INTEGER NOT NULL DEFAULT 0, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_CREATED_AT + " INTEGER NOT NULL, " +
+                    DatabaseContract.PasswordEntriesTable.COLUMN_UPDATED_AT + " INTEGER NOT NULL);");
+
+            if (peCols.contains("title") && peCols.contains("encrypted_password_blob") && peCols.contains("iv")) {
+                String userExpr = peCols.contains("username") ? "username" : "''";
+                String saltExpr = peCols.contains("salt") ? "salt" : "NULL";
+                String catExpr = peCols.contains("category") ? "COALESCE(category, 'General')" : "'General'";
+                String webExpr = peCols.contains("website_url") ? "website_url" : "NULL";
+                String pkgExpr = peCols.contains("app_package_name") ? "app_package_name" : "NULL";
+                String emailExpr = peCols.contains("email") ? "email" : "NULL";
+                String favExpr = peCols.contains("is_favorite") ? "COALESCE(is_favorite, 0)" : "0";
+                String accExpr = peCols.contains("last_accessed_at") ? "COALESCE(last_accessed_at, 0)" : "0";
+                String expExpr = peCols.contains("expiration_timestamp") ? "COALESCE(expiration_timestamp, 0)" : "0";
+                String remExpr = peCols.contains("reminder_days") ? "COALESCE(reminder_days, 0)" : "0";
+                String crtExpr = peCols.contains("created_at") ? "COALESCE(created_at, 0)" : "0";
+                String updExpr = peCols.contains("updated_at") ? "COALESCE(updated_at, 0)" : "0";
+
+                db.execSQL("INSERT INTO password_entries_v4 (" +
+                        "title, username, encrypted_password_blob, salt, iv, category, website_url, app_package_name, email, " +
+                        "is_favorite, last_accessed_at, expiration_timestamp, reminder_days, created_at, updated_at) " +
+                        "SELECT title, " + userExpr + ", encrypted_password_blob, " + saltExpr + ", iv, " + catExpr + ", " +
+                        webExpr + ", " + pkgExpr + ", " + emailExpr + ", " + favExpr + ", " + accExpr + ", " + expExpr + ", " +
+                        remExpr + ", " + crtExpr + ", " + updExpr + " FROM password_entries " +
+                        "WHERE title IS NOT NULL AND encrypted_password_blob IS NOT NULL AND iv IS NOT NULL;");
+            }
+            db.execSQL("DROP TABLE IF EXISTS password_entries;");
+            db.execSQL("ALTER TABLE password_entries_v4 RENAME TO password_entries;");
+        }
+
+        // 4. Ensure duplicate_group_items exists cleanly
         db.execSQL(DatabaseContract.DuplicateGroupItemsTable.CREATE_TABLE_SQL);
+    }
+
+    private boolean needsPasswordEntriesRebuild(SQLiteDatabase db) {
+        Set<String> allowed = new HashSet<>();
+        allowed.add("id");
+        allowed.add("title");
+        allowed.add("username");
+        allowed.add("encrypted_password_blob");
+        allowed.add("salt");
+        allowed.add("iv");
+        allowed.add("category");
+        allowed.add("website_url");
+        allowed.add("app_package_name");
+        allowed.add("email");
+        allowed.add("is_favorite");
+        allowed.add("last_accessed_at");
+        allowed.add("expiration_timestamp");
+        allowed.add("reminder_days");
+        allowed.add("created_at");
+        allowed.add("updated_at");
+
+        try (Cursor c = db.rawQuery("PRAGMA table_info(" + DatabaseContract.PasswordEntriesTable.TABLE_NAME + ")", null)) {
+            if (c == null) return false;
+            int nameIdx = c.getColumnIndex("name");
+            int notNullIdx = c.getColumnIndex("notnull");
+            int defIdx = c.getColumnIndex("dflt_value");
+            while (c.moveToNext()) {
+                String name = nameIdx != -1 ? c.getString(nameIdx) : "";
+                int notNull = notNullIdx != -1 ? c.getInt(notNullIdx) : 0;
+                String defVal = defIdx != -1 ? c.getString(defIdx) : null;
+                if (name == null) continue;
+                String lower = name.toLowerCase();
+                // Legacy salt NOT NULL or any obsolete NOT NULL column without default
+                if ("salt".equals(lower) && notNull == 1) {
+                    return true;
+                }
+                if (!allowed.contains(lower) && notNull == 1 && defVal == null) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Unable to inspect password_entries schema: " + e.getMessage());
+        }
+        return false;
     }
 
     private void createAllMissingTables(SQLiteDatabase db) {

@@ -155,14 +155,21 @@ public class PasswordHouseViewModel extends AndroidViewModel {
 
                 long now = System.currentTimeMillis();
                 PasswordEntry entry = new PasswordEntry(
-                        entryId, title, username, blob.getCipherText(), null, blob.getIv(),
+                        entryId, title, username, blob.getCipherText(), new byte[0], blob.getIv(),
                         category != null ? category : "General", entryId > 0 ? 0 : now, now
                 );
 
+                boolean saved;
                 if (entryId > 0) {
-                    repository.updateEntry(entry);
+                    saved = repository.updateEntry(entry);
                 } else {
-                    repository.insertEntry(entry);
+                    long insertedId = repository.insertEntry(entry);
+                    saved = insertedId > 0;
+                }
+
+                if (!saved) {
+                    errorMessage.postValue("Error saving credential: database write failed.");
+                    return;
                 }
 
                 loadEntriesInternal();
