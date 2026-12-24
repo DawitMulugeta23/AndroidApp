@@ -44,7 +44,7 @@ public class PasswordHouseViewModel extends AndroidViewModel {
 
     private final MutableLiveData<VaultState> vaultState = new MutableLiveData<>(VaultState.LOCKED);
     private final MutableLiveData<List<PasswordEntry>> entriesList = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<String> recoveryKeyGenerated = new MutableLiveData<>(null);
+    private final MutableLiveData<MasterPasswordManager.RecoveryKeyPrompt> recoveryKeyPrompt = new MutableLiveData<>(null);
     private final MutableLiveData<String> errorMessage = new MutableLiveData<>(null);
 
     private final MasterPasswordManager masterManager;
@@ -67,8 +67,19 @@ public class PasswordHouseViewModel extends AndroidViewModel {
         return entriesList;
     }
 
-    public LiveData<String> getRecoveryKeyGenerated() {
-        return recoveryKeyGenerated;
+    public LiveData<MasterPasswordManager.RecoveryKeyPrompt> getRecoveryKeyPrompt() {
+        return recoveryKeyPrompt;
+    }
+
+    public void confirmRecoveryKeySaved() {
+        executor.execute(() -> {
+            try {
+                masterManager.confirmRecoveryKeySaved();
+                recoveryKeyPrompt.postValue(null);
+            } catch (Exception e) {
+                errorMessage.postValue("Failed saving confirmation: " + e.getMessage());
+            }
+        });
     }
 
     public LiveData<String> getErrorMessage() {
@@ -91,8 +102,11 @@ public class PasswordHouseViewModel extends AndroidViewModel {
     public void setupVault(char[] masterPassword) {
         executor.execute(() -> {
             try {
-                String recoveryKey = masterManager.setupVault(masterPassword);
-                recoveryKeyGenerated.postValue(recoveryKey);
+                masterManager.setupVault(masterPassword);
+                MasterPasswordManager.RecoveryKeyPrompt prompt = masterManager.consumePendingRecoveryKeyPrompt();
+                if (prompt != null) {
+                    recoveryKeyPrompt.postValue(prompt);
+                }
                 vaultState.postValue(VaultState.UNLOCKED);
                 loadEntriesInternal();
             } catch (Exception e) {
@@ -106,6 +120,10 @@ public class PasswordHouseViewModel extends AndroidViewModel {
             try {
                 boolean success = masterManager.unlockVault(masterPassword);
                 if (success) {
+                    MasterPasswordManager.RecoveryKeyPrompt prompt = masterManager.consumePendingRecoveryKeyPrompt();
+                    if (prompt != null) {
+                        recoveryKeyPrompt.postValue(prompt);
+                    }
                     vaultState.postValue(VaultState.UNLOCKED);
                     loadEntriesInternal();
                 } else {

@@ -37,6 +37,7 @@ public class PrivateVaultViewModel extends AndroidViewModel {
     private final MutableLiveData<Integer> totalFilesCount = new MutableLiveData<>(0);
     private final MutableLiveData<Long> totalEncryptedBytes = new MutableLiveData<>(0L);
     private final MutableLiveData<Long> currentFolderId = new MutableLiveData<>(0L);
+    private final MutableLiveData<MasterPasswordManager.RecoveryKeyPrompt> recoveryKeyPrompt = new MutableLiveData<>(null);
     private final MutableLiveData<String> errorMessage = new MutableLiveData<>(null);
 
     private final MasterPasswordManager masterManager;
@@ -73,6 +74,21 @@ public class PrivateVaultViewModel extends AndroidViewModel {
         return currentFolderId;
     }
 
+    public LiveData<MasterPasswordManager.RecoveryKeyPrompt> getRecoveryKeyPrompt() {
+        return recoveryKeyPrompt;
+    }
+
+    public void confirmRecoveryKeySaved() {
+        executor.execute(() -> {
+            try {
+                masterManager.confirmRecoveryKeySaved();
+                recoveryKeyPrompt.postValue(null);
+            } catch (Exception e) {
+                errorMessage.postValue("Failed saving confirmation: " + e.getMessage());
+            }
+        });
+    }
+
     public LiveData<String> getErrorMessage() {
         return errorMessage;
     }
@@ -93,6 +109,10 @@ public class PrivateVaultViewModel extends AndroidViewModel {
                 boolean success = masterManager.unlockVault(masterPassword);
                 isUnlocked.postValue(success);
                 if (success) {
+                    MasterPasswordManager.RecoveryKeyPrompt prompt = masterManager.consumePendingRecoveryKeyPrompt();
+                    if (prompt != null) {
+                        recoveryKeyPrompt.postValue(prompt);
+                    }
                     loadCurrentFolderInternal();
                 } else {
                     errorMessage.postValue("Invalid Master Password");

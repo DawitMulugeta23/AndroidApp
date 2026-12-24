@@ -28,6 +28,7 @@ import com.fileguard.app.R;
 import com.fileguard.app.adapters.PasswordEntryAdapter;
 import com.fileguard.app.models.PasswordEntry;
 import com.fileguard.app.security.passwordhouse.ClipboardProtectionManager;
+import com.fileguard.app.security.passwordhouse.MasterPasswordManager;
 import com.fileguard.app.security.passwordhouse.PasswordCredentialPayload;
 import com.fileguard.app.security.passwordhouse.PasswordCustomField;
 import com.fileguard.app.security.passwordhouse.PasswordStrengthAnalyzer;
@@ -236,18 +237,9 @@ public class PasswordHouseFragment extends BaseFragment {
             adapter.setEntries(entries);
         });
 
-        viewModel.getRecoveryKeyGenerated().observe(getViewLifecycleOwner(), key -> {
-            if (key != null) {
-                new MaterialAlertDialogBuilder(requireContext())
-                        .setTitle("Vault Recovery Key Generated")
-                        .setMessage("IMPORTANT: Save this 24-character High-Entropy Recovery Key in a safe offline location. If you ever forget your Master Password, this key is the ONLY way to recover your vault.\n\n" + key)
-                        .setPositiveButton("Copy Recovery Key", (dialog, which) -> {
-                            ClipboardProtectionManager.copyToClipboard(requireContext(), "Recovery Key", key);
-                            Toast.makeText(requireContext(), "Recovery key copied to clipboard (will auto-clear in 30s)", Toast.LENGTH_SHORT).show();
-                        })
-                        .setNegativeButton("Saved Safely", null)
-                        .setCancelable(false)
-                        .show();
+        viewModel.getRecoveryKeyPrompt().observe(getViewLifecycleOwner(), prompt -> {
+            if (prompt != null) {
+                showRecoveryKeyConfirmationDialog(prompt);
             }
         });
 
@@ -470,6 +462,62 @@ public class PasswordHouseFragment extends BaseFragment {
             dialog.dismiss();
         });
 
+        dialog.show();
+    }
+
+    private void showRecoveryKeyConfirmationDialog(MasterPasswordManager.RecoveryKeyPrompt prompt) {
+        String key = prompt.getRecoveryKey();
+        String title = prompt.isOldKeyInvalidated()
+                ? "New Recovery Key Issued"
+                : "Vault Recovery Key Generated";
+        String intro = prompt.isOldKeyInvalidated()
+                ? "Your vault recovery has been upgraded. Your old recovery key no longer works. Save this new recovery key in a safe offline location."
+                : "Save this 24-character Recovery Key in a safe offline location. If you ever forget your Master Password, this key is the ONLY way to recover your vault.";
+
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        TextView tvMessage = new TextView(requireContext());
+        tvMessage.setText(intro);
+        container.addView(tvMessage);
+
+        TextView tvKey = new TextView(requireContext());
+        tvKey.setText(key);
+        tvKey.setTextIsSelectable(true);
+        tvKey.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        tvKey.setTextSize(16f);
+        tvKey.setPadding(0, pad, 0, pad / 2);
+        container.addView(tvKey);
+
+        CheckBox cbConfirmed = new CheckBox(requireContext());
+        cbConfirmed.setText("I have saved this recovery key offline");
+        container.addView(cbConfirmed);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setView(container)
+                .setPositiveButton("Continue", null)
+                .setNeutralButton("Copy Recovery Key", null)
+                .setCancelable(false)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            android.widget.Button btnContinue = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            android.widget.Button btnCopy = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            btnContinue.setEnabled(false);
+            cbConfirmed.setOnCheckedChangeListener((buttonView, isChecked) -> btnContinue.setEnabled(isChecked));
+            btnCopy.setOnClickListener(v -> {
+                ClipboardProtectionManager.copyToClipboard(requireContext(), "Recovery Key", key);
+                Toast.makeText(requireContext(), "Recovery key copied (clears in 30s)", Toast.LENGTH_SHORT).show();
+            });
+            btnContinue.setOnClickListener(v -> {
+                if (!cbConfirmed.isChecked()) return;
+                viewModel.confirmRecoveryKeySaved();
+                dialog.dismiss();
+            });
+        });
         dialog.show();
     }
 
