@@ -262,7 +262,18 @@ public class DuplicateDetectionService {
 
             // 3. Persist completed results cleanly (never saves cancelled scans!)
             long completedAt = System.currentTimeMillis();
-            repository.saveScanResults(exactGroups, similarGroups, examined, startedAt, completedAt);
+            try {
+                repository.saveScanResults(exactGroups, similarGroups, examined, startedAt, completedAt);
+            } catch (Exception saveError) {
+                AppLogger.e(TAG, "Failed saving duplicate scan results", saveError);
+                if (listener != null) {
+                    String msg = saveError.getMessage() != null && !saveError.getMessage().isEmpty()
+                            ? saveError.getMessage()
+                            : saveError.getClass().getSimpleName();
+                    listener.onError("Scan completed, but failed to save results. Previous results preserved. (" + msg + ")");
+                }
+                return;
+            }
 
             long totalReclaimable = 0;
             for (DuplicateGroup g : exactGroups) {

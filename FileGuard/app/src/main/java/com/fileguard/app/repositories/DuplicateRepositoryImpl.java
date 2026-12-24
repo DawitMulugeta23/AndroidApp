@@ -1,12 +1,15 @@
 package com.fileguard.app.repositories;
 
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
-
-import androidx.documentfile.provider.DocumentFile;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 
 import com.fileguard.app.database.DatabaseContract;
 import com.fileguard.app.database.DatabaseHelper;
@@ -18,7 +21,10 @@ import com.fileguard.app.utils.AppLogger;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Repository implementation managing SQLite persistence for duplicate detection groups,
@@ -28,6 +34,36 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
 
     private static final String TAG = "DuplicateRepositoryImpl";
     private final DatabaseHelper dbHelper;
+
+    public enum FileValidationState {
+        VALID,
+        MISSING_OR_CHANGED,
+        UNAVAILABLE
+    }
+
+    public interface FileValidator {
+        FileValidationState validate(Context context, FileItem item);
+    }
+
+    public static final class RevalidationResult {
+        private final boolean staleRemoved;
+        private final Set<String> unavailableUris;
+
+        public RevalidationResult(boolean staleRemoved, Set<String> unavailableUris) {
+            this.staleRemoved = staleRemoved;
+            this.unavailableUris = unavailableUris != null
+                    ? Collections.unmodifiableSet(new HashSet<>(unavailableUris))
+                    : Collections.emptySet();
+        }
+
+        public boolean isStaleRemoved() {
+            return staleRemoved;
+        }
+
+        public Set<String> getUnavailableUris() {
+            return unavailableUris;
+        }
+    }
 
     public DuplicateRepositoryImpl(DatabaseHelper dbHelper) {
         this.dbHelper = dbHelper;
@@ -76,12 +112,16 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
             historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_SIMILAR_GROUPS_FOUND, similarGroups != null ? similarGroups.size() : 0);
             historyValues.put(DatabaseContract.ScanHistoryTable.COLUMN_RECLAIMABLE_BYTES, totalReclaimable);
 
-            db.insert(DatabaseContract.ScanHistoryTable.TABLE_NAME, null, historyValues);
+            db.insertOrThrow(DatabaseContract.ScanHistoryTable.TABLE_NAME, null, historyValues);
 
             db.setTransactionSuccessful();
             AppLogger.i(TAG, "Duplicate scan results saved successfully into SQLite database.");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error saving scan results", e);
+            String msg = e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getMessage()
+                    : e.getClass().getSimpleName();
+            throw new IllegalStateException("Failed to save scan results: " + msg, e);
         } finally {
             db.endTransaction();
         }
@@ -134,51 +174,168 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
 
     /**
      * Checks persisted duplicate groups against the current filesystem / ContentResolver.
-     * Removes missing or modified files and returns true if any group became stale.
+     * Removes only files confirmed missing or size-changed; keeps inaccessible/unmounted files
+     * and returns their URIs so the UI can mark them unavailable.
      */
     public boolean revalidateSavedGroups(Context context) {
-        if (context == null) return false;
+        return revalidateSavedGroupsDetailed(context).isStaleRemoved();
+    }
+
+    public RevalidationResult revalidateSavedGroupsDetailed(Context context) {
+        return revalidateSavedGroupsDetailed(context, DuplicateRepositoryImpl::validateFileState);
+    }
+
+    public RevalidationResult revalidateSavedGroupsDetailed(Context context, FileValidator validator) {
+        if (context == null || validator == null) {
+            return new RevalidationResult(false, Collections.emptySet());
+        }
+        return revalidateGroupsWithValidator(this, context, validator);
+    }
+
+    public static RevalidationResult revalidateGroupsWithValidator(DuplicateRepository repository,
+                                                                   Context context,
+                                                                   FileValidator validator) {
+        if (repository == null || validator == null) {
+            return new RevalidationResult(false, Collections.emptySet());
+        }
         boolean staleDetected = false;
-        List<String> staleUris = new ArrayList<>();
+        List<String> confirmedMissingUris = new ArrayList<>();
+        Set<String> unavailableUris = new HashSet<>();
 
         for (String type : new String[]{"EXACT", "SIMILAR"}) {
-            List<DuplicateGroup> groups = getGroupsByType(type);
+            List<DuplicateGroup> groups = repository.getGroupsByType(type);
             for (DuplicateGroup group : groups) {
                 for (FileItem item : group.getFiles()) {
-                    if (item == null || item.getUri() == null) continue;
-                    if (!isFileStillValid(context, item)) {
-                        staleUris.add(item.getUri().toString());
+                    if (item == null) continue;
+                    String key = resolveItemKey(item);
+                    if (key == null || key.isEmpty()) continue;
+                    FileValidationState state = validator.validate(context, item);
+                    if (state == FileValidationState.MISSING_OR_CHANGED) {
+                        confirmedMissingUris.add(key);
                         staleDetected = true;
+                    } else if (state == FileValidationState.UNAVAILABLE) {
+                        unavailableUris.add(key);
                     }
                 }
             }
         }
 
-        if (!staleUris.isEmpty()) {
-            for (String uri : staleUris) {
-                removeFileFromGroups(uri);
-            }
+        for (String uri : confirmedMissingUris) {
+            repository.deleteFileRecord(uri);
         }
-        return staleDetected;
+        return new RevalidationResult(staleDetected, unavailableUris);
     }
 
-    private boolean isFileStillValid(Context context, FileItem item) {
-        Uri uri = item.getUri();
-        if (uri == null) return false;
-        try {
-            if ("file".equalsIgnoreCase(uri.getScheme()) && uri.getPath() != null) {
-                File f = new File(uri.getPath());
-                if (!f.exists() || !f.isFile() || !f.canRead()) return false;
-                return f.length() == item.getSize();
-            }
-            DocumentFile doc = DocumentFile.fromSingleUri(context, uri);
-            if (doc != null) {
-                return doc.exists() && doc.length() == item.getSize();
-            }
-            return false;
-        } catch (Exception e) {
-            return false;
+    private static String resolveItemKey(FileItem item) {
+        if (item.getUri() != null) {
+            return item.getUri().toString();
         }
+        return item.getPath();
+    }
+
+    static FileValidationState validateFileState(Context context, FileItem item) {
+        if (item == null || item.getUri() == null) return FileValidationState.UNAVAILABLE;
+        Uri uri = item.getUri();
+        String scheme = uri.getScheme();
+        try {
+            if ("file".equalsIgnoreCase(scheme) && uri.getPath() != null) {
+                File f = new File(uri.getPath());
+                if (isPathOnUnmountedVolume(f)) {
+                    return FileValidationState.UNAVAILABLE;
+                }
+                if (!f.exists() || !f.isFile()) {
+                    return FileValidationState.MISSING_OR_CHANGED;
+                }
+                if (!f.canRead()) {
+                    return FileValidationState.UNAVAILABLE;
+                }
+                return f.length() == item.getSize()
+                        ? FileValidationState.VALID
+                        : FileValidationState.MISSING_OR_CHANGED;
+            }
+
+            if ("content".equalsIgnoreCase(scheme)) {
+                return validateContentUri(context, uri, item.getSize());
+            }
+
+            return FileValidationState.UNAVAILABLE;
+        } catch (SecurityException se) {
+            return FileValidationState.UNAVAILABLE;
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Unable to validate file state (" + e.getClass().getSimpleName() + "); keeping entry.");
+            return FileValidationState.UNAVAILABLE;
+        }
+    }
+
+    private static FileValidationState validateContentUri(Context context, Uri uri, long expectedSize) {
+        ContentResolver resolver = context.getContentResolver();
+        String authority = uri.getAuthority();
+        boolean isMediaStore = authority != null &&
+                (MediaStore.AUTHORITY.equalsIgnoreCase(authority) || authority.toLowerCase().startsWith("media"));
+
+        String[] projection = isMediaStore
+                ? new String[]{OpenableColumns.SIZE}
+                : new String[]{DocumentsContract.Document.COLUMN_SIZE};
+
+        try {
+            if (isMediaStore && !isPrimaryExternalMounted()) {
+                return FileValidationState.UNAVAILABLE;
+            }
+            try (Cursor cursor = resolver.query(uri, projection, null, null, null)) {
+                if (cursor == null) {
+                    return FileValidationState.UNAVAILABLE;
+                }
+                if (!cursor.moveToFirst()) {
+                    return FileValidationState.MISSING_OR_CHANGED;
+                }
+                int sizeCol = cursor.getColumnIndex(projection[0]);
+                if (sizeCol != -1 && !cursor.isNull(sizeCol)) {
+                    long actualSize = cursor.getLong(sizeCol);
+                    if (actualSize >= 0 && actualSize != expectedSize) {
+                        return FileValidationState.MISSING_OR_CHANGED;
+                    }
+                }
+                return FileValidationState.VALID;
+            }
+        } catch (SecurityException se) {
+            return FileValidationState.UNAVAILABLE;
+        } catch (Exception e) {
+            AppLogger.w(TAG, "ContentResolver validation error (" + e.getClass().getSimpleName() + "); keeping entry.");
+            return FileValidationState.UNAVAILABLE;
+        }
+    }
+
+    private static boolean isPrimaryExternalMounted() {
+        try {
+            String state = Environment.getExternalStorageState();
+            return Environment.MEDIA_MOUNTED.equals(state) || Environment.MEDIA_MOUNTED_READ_ONLY.equals(state);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private static boolean isPathOnUnmountedVolume(File file) {
+        try {
+            String state = Environment.getExternalStorageState(file);
+            if (state != null && !Environment.MEDIA_MOUNTED.equals(state)
+                    && !Environment.MEDIA_MOUNTED_READ_ONLY.equals(state)) {
+                return true;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Path is outside known external storage; if under /storage/<removable>, verify mount root
+        } catch (Exception ignored) {
+        }
+        String abs = file.getAbsolutePath();
+        if (abs.startsWith("/storage/")) {
+            String[] parts = abs.split("/");
+            if (parts.length >= 3 && !"emulated".equals(parts[2]) && !"self".equals(parts[2])) {
+                File volumeRoot = new File("/storage/" + parts[2]);
+                if (!volumeRoot.exists() || !volumeRoot.canRead()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private double computeGroupScore(List<FileItem> files, double fallback) {
@@ -380,7 +537,7 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
         values.put(DatabaseContract.DuplicateGroupsTable.COLUMN_CREATED_AT, timestamp);
         values.put(DatabaseContract.DuplicateGroupsTable.COLUMN_LAST_DETECTED_AT, timestamp);
 
-        return db.insert(DatabaseContract.DuplicateGroupsTable.TABLE_NAME, null, values);
+        return db.insertOrThrow(DatabaseContract.DuplicateGroupsTable.TABLE_NAME, null, values);
     }
 
     private void insertGroupItems(SQLiteDatabase db, long groupId, List<FileItem> files) {
@@ -388,12 +545,11 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
         for (FileItem item : files) {
             if (item == null || item.getUri() == null) continue;
             long scannedFileId = insertOrGetScannedFile(db, item);
-            if (scannedFileId == -1) continue;
             ContentValues itemValues = new ContentValues();
             itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_DUPLICATE_GROUP_ID, groupId);
             itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_SCANNED_FILE_ID, scannedFileId);
             itemValues.put(DatabaseContract.DuplicateGroupItemsTable.COLUMN_SIMILARITY_SCORE, item.getSimilarityScore());
-            db.insert(DatabaseContract.DuplicateGroupItemsTable.TABLE_NAME, null, itemValues);
+            db.insertOrThrow(DatabaseContract.DuplicateGroupItemsTable.TABLE_NAME, null, itemValues);
         }
     }
 
@@ -420,7 +576,7 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
             return existingId;
         }
         values.put(DatabaseContract.ScannedFilesTable.COLUMN_SCAN_STATUS, "SCANNED");
-        return db.insert(DatabaseContract.ScannedFilesTable.TABLE_NAME, null, values);
+        return db.insertOrThrow(DatabaseContract.ScannedFilesTable.TABLE_NAME, null, values);
     }
 
     private long findScannedFileId(SQLiteDatabase db, String uriStr) {

@@ -25,6 +25,7 @@ public class FileItem {
     private final long lastModified;
     private final boolean isDirectory;
     private boolean isSelected;
+    private boolean unavailable;
     private double similarityScore = 100.0;
 
     public FileItem(String id, String name, Uri uri, Uri parentUri, String path, long size, String mimeType, long lastModified, boolean isDirectory) {
@@ -97,6 +98,14 @@ public class FileItem {
 
     public void setSelected(boolean selected) {
         isSelected = selected;
+    }
+
+    public boolean isUnavailable() {
+        return unavailable;
+    }
+
+    public void setUnavailable(boolean unavailable) {
+        this.unavailable = unavailable;
     }
 
     public double getSimilarityScore() {

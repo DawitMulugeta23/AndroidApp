@@ -306,7 +306,10 @@ public class DuplicateDetectionFragment extends BaseFragment {
         String details = "Path:\n" + (item.getPath() != null ? item.getPath() : String.valueOf(item.getUri()))
                 + "\n\nSize: " + item.getFormattedSize()
                 + "\nType: " + (item.getMimeType() != null ? item.getMimeType() : "Unknown")
-                + "\nModified: " + item.getFormattedLastModified();
+                + "\nModified: " + item.getFormattedLastModified()
+                + (item.isUnavailable()
+                ? "\nStatus: Unavailable (access denied, permission revoked, or volume unmounted)"
+                : "\nStatus: Accessible");
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(item.getName())
                 .setMessage(details)

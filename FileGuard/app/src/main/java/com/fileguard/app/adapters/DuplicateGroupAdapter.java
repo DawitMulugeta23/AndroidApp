@@ -168,8 +168,12 @@ public class DuplicateGroupAdapter extends RecyclerView.Adapter<DuplicateGroupAd
                                 : file.getExtension().toUpperCase(Locale.ROOT);
                         String mod = file.getFormattedLastModified();
                         String sim = isExact ? "" : " • " + String.format(Locale.getDefault(), "%.1f%%", file.getSimilarityScore());
-                        tvMeta.setText(file.getFormattedSize() + " • " + type + " • " + mod + " • " + role + sim);
+                        String avail = file.isUnavailable() ? " • Unavailable" : "";
+                        tvMeta.setText(file.getFormattedSize() + " • " + type + " • " + mod + " • " + role + sim + avail);
+                        tvMeta.setTextColor(ContextCompat.getColor(itemView.getContext(),
+                                file.isUnavailable() ? R.color.status_warning : R.color.text_secondary));
                     }
+                    rowView.setAlpha(file.isUnavailable() ? 0.72f : 1.0f);
 
                     if (ivIcon != null) {
                         String mime = file.getMimeType() != null ? file.getMimeType().toLowerCase(Locale.ROOT) : "";

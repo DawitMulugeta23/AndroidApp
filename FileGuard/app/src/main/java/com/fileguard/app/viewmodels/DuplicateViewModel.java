@@ -17,8 +17,12 @@ import com.fileguard.app.repositories.DuplicateRepositoryImpl;
 import com.fileguard.app.services.DuplicateDetectionService;
 import com.fileguard.app.utils.AppLogger;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -99,12 +103,17 @@ public class DuplicateViewModel extends AndroidViewModel {
     public void loadSavedGroups() {
         executor.execute(() -> {
             try {
-                boolean stale = repository.revalidateSavedGroups(getApplication());
-                hasStaleResults.postValue(stale);
+                DuplicateRepositoryImpl.RevalidationResult reval =
+                        repository.revalidateSavedGroupsDetailed(getApplication());
+                hasStaleResults.postValue(reval.isStaleRemoved());
+                Set<String> unavailableUris = reval.getUnavailableUris();
 
                 List<DuplicateGroup> exact = repository.getGroupsByType("EXACT");
                 List<DuplicateGroup> similar = repository.getGroupsByType("SIMILAR");
                 List<ScanHistoryItem> history = repository.getScanHistory();
+
+                markUnavailableItems(exact, unavailableUris);
+                markUnavailableItems(similar, unavailableUris);
 
                 long totalRec = 0;
                 int totalDupFiles = 0;
@@ -118,10 +127,47 @@ public class DuplicateViewModel extends AndroidViewModel {
                 scanHistory.postValue(history);
                 reclaimableBytes.postValue(totalRec);
                 totalDuplicateFilesCount.postValue(totalDupFiles);
+
+                long lastCompletedAt = findLastCompletedScanTimestamp(history);
+                if (lastCompletedAt > 0) {
+                    SimpleDateFormat sdf = new SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault());
+                    scanStatus.postValue("Saved results from " + sdf.format(new Date(lastCompletedAt)));
+                } else {
+                    scanStatus.postValue("Ready to scan");
+                }
+
+                if (!unavailableUris.isEmpty()) {
+                    scanNotes.postValue(unavailableUris.size()
+                            + " saved file(s) currently unavailable (access denied, permission revoked, or unmounted).");
+                }
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error loading saved duplicate groups", e);
+                scanStatus.postValue("Error loading saved scan results: " + e.getMessage());
             }
         });
+    }
+
+    private void markUnavailableItems(List<DuplicateGroup> groups, Set<String> unavailableUris) {
+        if (groups == null || unavailableUris == null || unavailableUris.isEmpty()) return;
+        for (DuplicateGroup g : groups) {
+            for (FileItem item : g.getFiles()) {
+                if (item != null && item.getUri() != null
+                        && unavailableUris.contains(item.getUri().toString())) {
+                    item.setUnavailable(true);
+                }
+            }
+        }
+    }
+
+    private long findLastCompletedScanTimestamp(List<ScanHistoryItem> history) {
+        if (history == null) return 0L;
+        for (ScanHistoryItem item : history) {
+            if (item != null && "COMPLETED".equalsIgnoreCase(item.getScanStatus())
+                    && item.getScanCompletedAt() > 0) {
+                return item.getScanCompletedAt();
+            }
+        }
+        return 0L;
     }
 
     public void startScan(ScanConfiguration overrideConfig) {
