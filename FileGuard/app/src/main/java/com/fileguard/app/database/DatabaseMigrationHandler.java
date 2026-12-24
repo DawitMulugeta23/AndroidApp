@@ -332,6 +332,9 @@ public class DatabaseMigrationHandler {
         // password_entries
         String pe = DatabaseContract.PasswordEntriesTable.TABLE_NAME;
         Set<String> peCols = getExistingColumns(db, pe);
+        ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_USERNAME, "TEXT");
+        ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_SALT, "BLOB");
+        ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_CATEGORY, "TEXT DEFAULT 'General'");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_WEBSITE_URL, "TEXT");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_APP_PACKAGE_NAME, "TEXT");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_EMAIL, "TEXT");
@@ -339,6 +342,8 @@ public class DatabaseMigrationHandler {
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_LAST_ACCESSED_AT, "INTEGER NOT NULL DEFAULT 0");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_EXPIRATION_TIMESTAMP, "INTEGER NOT NULL DEFAULT 0");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_REMINDER_DAYS, "INTEGER NOT NULL DEFAULT 0");
+        ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_CREATED_AT, "INTEGER NOT NULL DEFAULT 0");
+        ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_UPDATED_AT, "INTEGER NOT NULL DEFAULT 0");
     }
 
     private Set<String> getExistingColumns(SQLiteDatabase db, String tableName) {
