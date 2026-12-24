@@ -387,4 +387,27 @@ public class FileEncryptionWorkflowTest {
         assertFalse(session.isProcessing());
         assertTrue(session.requestOperationStart(CryptoOperationMode.ENCRYPT).isValid());
     }
+
+    @Test
+    public void testDecryptionStageAuthenticatedLeavesProcessingState() throws Exception {
+        File f = tempFolder.newFile("secret.txt.fgenc");
+        CryptoWorkflowSession session = new CryptoWorkflowSession();
+        session.selectSource(makeSource("secret.txt.fgenc", f, false), true, true);
+
+        assertTrue(session.requestOperationStart(CryptoOperationMode.DECRYPT).isValid());
+        assertTrue(session.tryStartProcessing("Verifying encrypted file and password..."));
+        assertTrue(session.isProcessing());
+
+        session.onDecryptionAuthenticated("secret.txt");
+        assertFalse(session.isProcessing());
+        assertEquals(CryptoOperationState.DESTINATION_SELECTION, session.getState());
+        assertEquals("secret.txt", session.getProposedOutputFilename());
+
+        session.onDestinationSelected("file:///tmp/out", "/tmp/out", "secret.txt");
+        assertEquals(CryptoOperationState.READY_TO_PROCESS, session.getState());
+        assertTrue(session.tryStartProcessing("Saving decrypted file..."));
+        assertTrue(session.isProcessing());
+        session.onSuccess("Decryption completed: secret.txt");
+        assertEquals(CryptoOperationState.SUCCESS, session.getState());
+    }
 }

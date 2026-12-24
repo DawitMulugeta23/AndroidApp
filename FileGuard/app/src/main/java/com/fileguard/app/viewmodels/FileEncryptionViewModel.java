@@ -361,7 +361,7 @@ public class FileEncryptionViewModel extends AndroidViewModel {
                     session.onCancelled("Decryption cancelled");
                 } else if (stageResult.isSuccess()) {
                     pendingDecryptionStage = stageResult;
-                    session.onPasswordConfirmed(stageResult.getOriginalFilename());
+                    session.onDecryptionAuthenticated(stageResult.getOriginalFilename());
                 } else {
                     FileDecryptionManager.cleanTemp(stageResult.getStagedFile());
                     session.onFailure(stageResult.getErrorMessage().isEmpty()

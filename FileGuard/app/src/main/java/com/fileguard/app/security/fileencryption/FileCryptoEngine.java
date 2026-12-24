@@ -99,9 +99,16 @@ public class FileCryptoEngine {
             AppLogger.i(TAG, "File encrypted successfully using AES-256-GCM (" + processed + " bytes)");
             return new EncryptionResult(true, null, fileName, processed + headerBytes.length + 16, duration, null);
 
+        } catch (OutOfMemoryError oom) {
+            AppLogger.e(TAG, "Out of memory during AES-256-GCM encryption", oom);
+            return new EncryptionResult(false, null, fileName, 0, System.currentTimeMillis() - startTime,
+                    "Insufficient memory for Argon2id key derivation. Please close background apps and try again.");
         } catch (Exception e) {
             AppLogger.e(TAG, "AES-256-GCM encryption failed", e);
-            return new EncryptionResult(false, null, fileName, 0, System.currentTimeMillis() - startTime, "Encryption error: " + e.getMessage());
+            String detail = e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getClass().getSimpleName() + ": " + e.getMessage()
+                    : e.getClass().getSimpleName();
+            return new EncryptionResult(false, null, fileName, 0, System.currentTimeMillis() - startTime, "Encryption error: " + detail);
         }
     }
 
@@ -173,10 +180,18 @@ public class FileCryptoEngine {
 
             return new DecryptionResult(true, null, header.getOriginalFilename(), header.getOriginalMimeType(), processed, duration, null);
 
+        } catch (OutOfMemoryError oom) {
+            cleanTempFile(tempFile);
+            AppLogger.e(TAG, "Out of memory during AES-256-GCM decryption", oom);
+            return new DecryptionResult(false, null, "", "", 0, System.currentTimeMillis() - startTime,
+                    "Insufficient memory for Argon2id key derivation. Please close background apps and try again.");
         } catch (Exception e) {
             cleanTempFile(tempFile);
             AppLogger.e(TAG, "AES-256-GCM decryption failed", e);
-            return new DecryptionResult(false, null, "", "", 0, System.currentTimeMillis() - startTime, "Decryption error: " + e.getMessage());
+            String detail = e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getClass().getSimpleName() + ": " + e.getMessage()
+                    : e.getClass().getSimpleName();
+            return new DecryptionResult(false, null, "", "", 0, System.currentTimeMillis() - startTime, "Decryption error: " + detail);
         }
     }
 

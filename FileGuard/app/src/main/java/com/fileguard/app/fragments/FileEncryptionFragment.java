@@ -270,7 +270,10 @@ public class FileEncryptionFragment extends BaseFragment {
 
         if (btnSelectFile != null) {
             btnSelectFile.setOnClickListener(v -> {
-                if (Boolean.TRUE.equals(viewModel.getIsProcessing().getValue())) return;
+                if (Boolean.TRUE.equals(viewModel.getIsProcessing().getValue())
+                        || (activeDialog != null && activeDialog.isShowing())) {
+                    return;
+                }
                 openInternalSourceBrowser();
             });
         }
@@ -515,6 +518,9 @@ public class FileEncryptionFragment extends BaseFragment {
     }
 
     private void openInternalSourceBrowser() {
+        if (!isAdded() || isStateSaved() || (activeDialog != null && activeDialog.isShowing())) {
+            return;
+        }
         FileBrowserFragment browser = FileBrowserFragment.newInstance(
                 FileBrowserMode.SOURCE_FILE_SELECTION,
                 REQ_SOURCE_FILE,
@@ -528,6 +534,9 @@ public class FileEncryptionFragment extends BaseFragment {
     }
 
     private void openInternalDestinationBrowser(String proposedFilename) {
+        if (!isAdded() || isStateSaved() || (activeDialog != null && activeDialog.isShowing())) {
+            return;
+        }
         CryptoWorkflowSession.SelectedSource source = viewModel.getSelectedSource().getValue();
         String initialDir = source != null ? source.getLocation() : null;
         FileBrowserFragment browser = FileBrowserFragment.newInstance(
@@ -587,6 +596,7 @@ public class FileEncryptionFragment extends BaseFragment {
             CryptoWorkflowHelper.zeroCharArray(confirm);
             viewModel.storePendingEncryptPassword(pwd);
             CryptoWorkflowHelper.zeroCharArray(pwd);
+            if (activeDialog == dialog) activeDialog = null;
             dialog.dismiss();
 
             openInternalDestinationBrowser(viewModel.getProposedOutputFilenameForActiveMode());
@@ -627,6 +637,7 @@ public class FileEncryptionFragment extends BaseFragment {
                 return;
             }
 
+            if (activeDialog == dialog) activeDialog = null;
             dialog.dismiss();
             viewModel.startDecryptionValidation(pwd);
             CryptoWorkflowHelper.zeroCharArray(pwd);

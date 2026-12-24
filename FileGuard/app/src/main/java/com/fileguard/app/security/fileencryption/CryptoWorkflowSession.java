@@ -163,6 +163,19 @@ public class CryptoWorkflowSession {
         this.statusMessage = "Select destination folder";
     }
 
+    /**
+     * Advances a decryption session from PROCESSING (Stage 1 authentication)
+     * to DESTINATION_SELECTION once AES-256-GCM authentication succeeds.
+     */
+    public synchronized void onDecryptionAuthenticated(String proposedOutputFilename) {
+        if (!hasSelectedFile()) {
+            return;
+        }
+        this.proposedOutputFilename = proposedOutputFilename;
+        this.state = CryptoOperationState.DESTINATION_SELECTION;
+        this.statusMessage = "Select destination folder";
+    }
+
     public synchronized void onDestinationSelected(String destinationUri, String destinationPath, String outputFilename) {
         if (!hasSelectedFile() || isProcessing()) {
             return;

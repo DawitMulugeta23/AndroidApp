@@ -2,12 +2,15 @@ package com.fileguard.app.security.fileencryption;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
+import android.provider.DocumentsContract;
 import android.webkit.MimeTypeMap;
 
 import androidx.documentfile.provider.DocumentFile;
 
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.utils.AppLogger;
+import com.fileguard.app.utils.PermissionManager;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -84,8 +87,12 @@ public class FileEncryptionManager {
 
             // 2. Stage encrypted output into private cache temp file first
             File cacheDir = context.getCacheDir() != null ? context.getCacheDir() : new File(System.getProperty("java.io.tmpdir", "."));
+            if (!cacheDir.exists()) {
+                cacheDir.mkdirs();
+            }
             tempStagingFile = File.createTempFile("fg_enc_", ".tmp", cacheDir);
 
+            EncryptionResult cryptoResult;
             try (InputStream in = openInputStream(context, sourceUri);
                  OutputStream tempOut = new FileOutputStream(tempStagingFile)) {
                 if (in == null) {
@@ -94,115 +101,135 @@ public class FileEncryptionManager {
                     return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Failed to open source file stream.");
                 }
 
-                EncryptionResult cryptoResult = FileCryptoEngine.encrypt(
+                cryptoResult = FileCryptoEngine.encrypt(
                         context, in, tempOut, sourceSize, password, sourceName, mimeType, cancelFlag, listener
                 );
+                tempOut.flush();
+            }
 
+            if (cancelFlag != null && cancelFlag.get()) {
+                cleanFile(tempStagingFile);
+                logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "CANCELLED", startTime, "Encryption cancelled by user");
+                return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Encryption cancelled by user");
+            }
+
+            if (!cryptoResult.isSuccess()) {
+                cleanFile(tempStagingFile);
+                logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, cryptoResult.getErrorMessage());
+                return new EncryptionResult(false, null, targetFileName, 0, cryptoResult.getDurationMillis(), cryptoResult.getErrorMessage());
+            }
+
+            long encryptedBytes = tempStagingFile.length();
+
+            // 3. Publish staged ciphertext to destination (file:// or content:// SAF)
+            if (isFileUri(destinationFolderUri)) {
+                File destDir = new File(destinationFolderUri.getPath());
+                if (!destDir.exists() || !destDir.isDirectory() || !destDir.canWrite()) {
+                    cleanFile(tempStagingFile);
+                    String reason = formatUnwritableDirectoryMessage();
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, reason);
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, reason);
+                }
+
+                File targetFile = new File(destDir, targetFileName);
+                if (targetFile.exists() && !overwriteExisting) {
+                    cleanFile(tempStagingFile);
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Destination file already exists");
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
+                }
+
+                siblingPartFile = new File(destDir, "." + targetFileName + ".fgpart_" + System.currentTimeMillis());
+                copyFileWithCancel(tempStagingFile, siblingPartFile, cancelFlag);
                 if (cancelFlag != null && cancelFlag.get()) {
+                    cleanFile(siblingPartFile);
                     cleanFile(tempStagingFile);
                     logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "CANCELLED", startTime, "Encryption cancelled by user");
                     return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Encryption cancelled by user");
                 }
 
-                if (!cryptoResult.isSuccess()) {
+                if (!replaceAtomically(siblingPartFile, targetFile, overwriteExisting)) {
+                    cleanFile(siblingPartFile);
                     cleanFile(tempStagingFile);
-                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, cryptoResult.getErrorMessage());
-                    return new EncryptionResult(false, null, targetFileName, 0, cryptoResult.getDurationMillis(), cryptoResult.getErrorMessage());
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Failed publishing encrypted file");
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Failed to save encrypted file to destination.");
+                }
+                siblingPartFile = null;
+                cleanFile(tempStagingFile);
+
+                logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "SUCCESS", startTime, null);
+                return new EncryptionResult(true, Uri.fromFile(targetFile), targetFileName, encryptedBytes, System.currentTimeMillis() - startTime, null);
+            } else {
+                Uri resolvedDirUri = resolveTreeDirectoryUri(context, destinationFolderUri);
+                DocumentFile destDir = resolvedDirUri != null ? DocumentFile.fromSingleUri(context, resolvedDirUri) : null;
+                if (destDir == null || !destDir.isDirectory() || !destDir.canWrite()) {
+                    cleanFile(tempStagingFile);
+                    String reason = formatUnwritableDirectoryMessage();
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, reason);
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, reason);
                 }
 
-                long encryptedBytes = tempStagingFile.length();
-
-                // 3. Publish staged ciphertext to destination (file:// or content:// SAF)
-                if (isFileUri(destinationFolderUri)) {
-                    File destDir = new File(destinationFolderUri.getPath());
-                    if (!destDir.exists() || !destDir.isDirectory() || !destDir.canWrite()) {
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Cannot write to destination directory");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder.");
-                    }
-
-                    File targetFile = new File(destDir, targetFileName);
-                    if (targetFile.exists() && !overwriteExisting) {
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Destination file already exists");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
-                    }
-
-                    siblingPartFile = new File(destDir, "." + targetFileName + ".fgpart_" + System.currentTimeMillis());
-                    copyFileWithCancel(tempStagingFile, siblingPartFile, cancelFlag);
-                    if (cancelFlag != null && cancelFlag.get()) {
-                        cleanFile(siblingPartFile);
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "CANCELLED", startTime, "Encryption cancelled by user");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Encryption cancelled by user");
-                    }
-
-                    if (!replaceAtomically(siblingPartFile, targetFile, overwriteExisting)) {
-                        cleanFile(siblingPartFile);
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Failed publishing encrypted file");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Failed to save encrypted file to destination.");
-                    }
-                    siblingPartFile = null;
+                Uri existingUri = findChildUriByExactName(context, resolvedDirUri, targetFileName);
+                if (existingUri != null && !overwriteExisting) {
                     cleanFile(tempStagingFile);
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Destination file already exists");
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
+                }
 
-                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "SUCCESS", startTime, null);
-                    return new EncryptionResult(true, Uri.fromFile(targetFile), targetFileName, encryptedBytes, System.currentTimeMillis() - startTime, null);
-                } else {
-                    DocumentFile destDir = DocumentFile.fromTreeUri(context, destinationFolderUri);
-                    if (destDir == null || !destDir.canWrite()) {
+                if (existingUri != null && overwriteExisting) {
+                    if (!DocumentsContract.deleteDocument(context.getContentResolver(), existingUri)) {
                         cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Cannot write to destination directory");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder.");
+                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Could not replace existing destination file");
+                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Could not replace existing file.");
                     }
+                }
 
-                    DocumentFile existing = findChildByExactName(destDir, targetFileName);
-                    if (existing != null && !overwriteExisting) {
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Destination file already exists");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
-                    }
-
-                    if (existing != null && overwriteExisting) {
-                        if (!existing.delete()) {
-                            cleanFile(tempStagingFile);
-                            logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Could not replace existing destination file");
-                            return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Could not replace existing file.");
-                        }
-                    }
-
-                    createdSafFile = destDir.createFile("application/octet-stream", targetFileName);
-                    if (createdSafFile == null) {
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Failed creating destination file");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Failed to create destination file.");
-                    }
-
-                    try (InputStream stagedIn = new FileInputStream(tempStagingFile);
-                         OutputStream finalOut = context.getContentResolver().openOutputStream(createdSafFile.getUri())) {
-                        if (finalOut == null) {
-                            throw new IllegalStateException("Failed to open destination output stream");
-                        }
-                        copyStreamWithCancel(stagedIn, finalOut, cancelFlag);
-                        finalOut.flush();
-                    }
-
-                    if (cancelFlag != null && cancelFlag.get()) {
-                        createdSafFile.delete();
-                        cleanFile(tempStagingFile);
-                        logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "CANCELLED", startTime, "Encryption cancelled by user");
-                        return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Encryption cancelled by user");
-                    }
-
-                    Uri finalUri = createdSafFile.getUri();
-                    String finalName = createdSafFile.getName() != null ? createdSafFile.getName() : targetFileName;
-                    createdSafFile = null;
+                Uri createdSafUri = DocumentsContract.createDocument(
+                        context.getContentResolver(), resolvedDirUri, "application/octet-stream", targetFileName
+                );
+                createdSafFile = createdSafUri != null ? DocumentFile.fromSingleUri(context, createdSafUri) : null;
+                if (createdSafFile == null) {
                     cleanFile(tempStagingFile);
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "FAILED", startTime, "Failed creating destination file");
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Failed to create destination file.");
+                }
 
-                    logSafe(repository, sourceName, finalName, "ENCRYPT", sourceSize, "SUCCESS", startTime, null);
-                    return new EncryptionResult(true, finalUri, finalName, encryptedBytes, System.currentTimeMillis() - startTime, null);
+                try (InputStream stagedIn = new FileInputStream(tempStagingFile);
+                     OutputStream finalOut = context.getContentResolver().openOutputStream(createdSafFile.getUri())) {
+                    if (finalOut == null) {
+                        throw new IllegalStateException("Failed to open destination output stream");
+                    }
+                    copyStreamWithCancel(stagedIn, finalOut, cancelFlag);
+                    finalOut.flush();
+                }
+
+                if (cancelFlag != null && cancelFlag.get()) {
+                    createdSafFile.delete();
+                    cleanFile(tempStagingFile);
+                    logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "CANCELLED", startTime, "Encryption cancelled by user");
+                    return new EncryptionResult(false, null, targetFileName, 0, System.currentTimeMillis() - startTime, "Encryption cancelled by user");
+                }
+
+                Uri finalUri = createdSafFile.getUri();
+                String finalName = createdSafFile.getName() != null ? createdSafFile.getName() : targetFileName;
+                createdSafFile = null;
+                cleanFile(tempStagingFile);
+
+                logSafe(repository, sourceName, finalName, "ENCRYPT", sourceSize, "SUCCESS", startTime, null);
+                return new EncryptionResult(true, finalUri, finalName, encryptedBytes, System.currentTimeMillis() - startTime, null);
+            }
+        } catch (OutOfMemoryError oom) {
+            cleanFile(tempStagingFile);
+            cleanFile(siblingPartFile);
+            if (createdSafFile != null) {
+                try {
+                    createdSafFile.delete();
+                } catch (Exception ignored) {
                 }
             }
+            AppLogger.e(TAG, "Out of memory during file encryption", oom);
+            logSafe(repository, sourceName, "", "ENCRYPT", sourceSize, "FAILED", startTime, "OutOfMemoryError");
+            return new EncryptionResult(false, null, sourceName, 0, System.currentTimeMillis() - startTime,
+                    "Insufficient memory for encryption. Please close background apps and try again.");
         } catch (Exception e) {
             cleanFile(tempStagingFile);
             cleanFile(siblingPartFile);
@@ -213,8 +240,11 @@ public class FileEncryptionManager {
                 }
             }
             AppLogger.e(TAG, "File encryption failed", e);
-            logSafe(repository, sourceName, "", "ENCRYPT", sourceSize, "FAILED", startTime, e.getMessage());
-            return new EncryptionResult(false, null, sourceName, 0, System.currentTimeMillis() - startTime, "Error: " + e.getMessage());
+            String detail = e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getClass().getSimpleName() + ": " + e.getMessage()
+                    : e.getClass().getSimpleName();
+            logSafe(repository, sourceName, "", "ENCRYPT", sourceSize, "FAILED", startTime, detail);
+            return new EncryptionResult(false, null, sourceName, 0, System.currentTimeMillis() - startTime, "Error: " + detail);
         }
     }
 
@@ -228,9 +258,9 @@ public class FileEncryptionManager {
                 File destDir = new File(destinationFolderUri.getPath());
                 return new File(destDir, safeName).exists();
             }
-            DocumentFile destDir = DocumentFile.fromTreeUri(context, destinationFolderUri);
-            if (destDir == null) return false;
-            return findChildByExactName(destDir, safeName) != null;
+            Uri resolvedDirUri = resolveTreeDirectoryUri(context, destinationFolderUri);
+            if (resolvedDirUri == null) return false;
+            return findChildUriByExactName(context, resolvedDirUri, safeName) != null;
         } catch (Exception e) {
             AppLogger.w(TAG, "Error checking output conflict: " + e.getMessage());
             return false;
@@ -244,11 +274,68 @@ public class FileEncryptionManager {
                 File dir = new File(destinationFolderUri.getPath());
                 return dir.exists() && dir.isDirectory() && dir.canWrite();
             }
-            DocumentFile doc = DocumentFile.fromTreeUri(context, destinationFolderUri);
+            Uri resolvedDirUri = resolveTreeDirectoryUri(context, destinationFolderUri);
+            DocumentFile doc = resolvedDirUri != null ? DocumentFile.fromSingleUri(context, resolvedDirUri) : null;
             return doc != null && doc.isDirectory() && doc.canWrite();
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Resolves a SAF tree or nested document-in-tree directory URI without losing the subfolder ID.
+     */
+    static Uri resolveTreeDirectoryUri(Context context, Uri uri) {
+        if (context == null || uri == null) return null;
+        try {
+            String docId;
+            if (DocumentsContract.isDocumentUri(context, uri)) {
+                docId = DocumentsContract.getDocumentId(uri);
+            } else {
+                docId = DocumentsContract.getTreeDocumentId(uri);
+            }
+            if (docId != null && !docId.isEmpty()) {
+                return DocumentsContract.buildDocumentUriUsingTree(uri, docId);
+            }
+        } catch (Exception ignored) {
+            // Fall through to original URI
+        }
+        return uri;
+    }
+
+    static Uri findChildUriByExactName(Context context, Uri dirUri, String name) {
+        if (context == null || dirUri == null || name == null) return null;
+        try {
+            String parentDocId = DocumentsContract.getDocumentId(dirUri);
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(dirUri, parentDocId);
+            String[] projection = new String[]{
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            };
+            try (android.database.Cursor cursor = context.getContentResolver().query(childrenUri, projection, null, null, null)) {
+                if (cursor != null) {
+                    int idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+                    int nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                    while (cursor.moveToNext()) {
+                        String displayName = nameCol != -1 ? cursor.getString(nameCol) : null;
+                        if (name.equals(displayName) && idCol != -1) {
+                            String childId = cursor.getString(idCol);
+                            return DocumentsContract.buildDocumentUriUsingTree(dirUri, childId);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Error querying SAF directory children: " + e.getMessage());
+        }
+        return null;
+    }
+
+    static String formatUnwritableDirectoryMessage() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !PermissionManager.hasManageExternalStoragePermission()) {
+            return "Cannot write to destination folder. All Files Access permission may be required on Android 11+.";
+        }
+        return "Cannot write to destination folder.";
     }
 
     static boolean isFileUri(Uri uri) {

@@ -2,6 +2,7 @@ package com.fileguard.app.security.fileencryption;
 
 import android.content.Context;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 
 import androidx.documentfile.provider.DocumentFile;
 
@@ -119,11 +120,20 @@ public class FileDecryptionManager {
                     null
             );
 
+        } catch (OutOfMemoryError oom) {
+            cleanTemp(tempStagingFile);
+            AppLogger.e(TAG, "Out of memory during decryption staging", oom);
+            FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "FAILED", startTime, "OutOfMemoryError");
+            return new DecryptionStageResult(false, false, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime,
+                    "Insufficient memory for decryption. Please close background apps and try again.");
         } catch (Exception e) {
             cleanTemp(tempStagingFile);
             AppLogger.e(TAG, "File decryption staging failed", e);
-            FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "FAILED", startTime, e.getMessage());
-            return new DecryptionStageResult(false, false, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime, "Error: " + e.getMessage());
+            String detail = e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getClass().getSimpleName() + ": " + e.getMessage()
+                    : e.getClass().getSimpleName();
+            FileEncryptionManager.logSafe(repository, sourceName, "", "DECRYPT", sourceSize, "FAILED", startTime, detail);
+            return new DecryptionStageResult(false, false, null, sourceName, sourceSize, "", "", 0, System.currentTimeMillis() - startTime, "Error: " + detail);
         }
     }
 
@@ -164,7 +174,8 @@ public class FileDecryptionManager {
             if (FileEncryptionManager.isFileUri(destinationFolderUri)) {
                 File destDir = new File(destinationFolderUri.getPath());
                 if (!destDir.exists() || !destDir.isDirectory() || !destDir.canWrite()) {
-                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder.");
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime,
+                            FileEncryptionManager.formatUnwritableDirectoryMessage());
                 }
 
                 File targetFile = new File(destDir, targetFileName);
@@ -192,18 +203,20 @@ public class FileDecryptionManager {
                 FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "SUCCESS", startTime, null);
                 return new DecryptionResult(true, Uri.fromFile(targetFile), targetFileName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
             } else {
-                DocumentFile destDir = DocumentFile.fromTreeUri(context, destinationFolderUri);
-                if (destDir == null || !destDir.canWrite()) {
-                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Cannot write to destination folder.");
+                Uri resolvedDirUri = FileEncryptionManager.resolveTreeDirectoryUri(context, destinationFolderUri);
+                DocumentFile destDir = resolvedDirUri != null ? DocumentFile.fromSingleUri(context, resolvedDirUri) : null;
+                if (destDir == null || !destDir.isDirectory() || !destDir.canWrite()) {
+                    return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime,
+                            FileEncryptionManager.formatUnwritableDirectoryMessage());
                 }
 
-                DocumentFile existing = FileEncryptionManager.findChildByExactName(destDir, targetFileName);
-                if (existing != null && !overwriteExisting) {
+                Uri existingUri = FileEncryptionManager.findChildUriByExactName(context, resolvedDirUri, targetFileName);
+                if (existingUri != null && !overwriteExisting) {
                     return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "A file named '" + targetFileName + "' already exists.");
                 }
 
-                if (existing != null && overwriteExisting) {
-                    if (!existing.delete()) {
+                if (existingUri != null && overwriteExisting) {
+                    if (!DocumentsContract.deleteDocument(context.getContentResolver(), existingUri)) {
                         return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Could not replace existing file.");
                     }
                 }
@@ -211,7 +224,10 @@ public class FileDecryptionManager {
                 String outMime = stageResult.getOriginalMimeType() != null && !stageResult.getOriginalMimeType().isEmpty()
                         ? stageResult.getOriginalMimeType()
                         : "application/octet-stream";
-                createdSafFile = destDir.createFile(outMime, targetFileName);
+                Uri createdSafUri = DocumentsContract.createDocument(
+                        context.getContentResolver(), resolvedDirUri, outMime, targetFileName
+                );
+                createdSafFile = createdSafUri != null ? DocumentFile.fromSingleUri(context, createdSafUri) : null;
                 if (createdSafFile == null) {
                     return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Failed to create destination file.");
                 }
@@ -240,6 +256,18 @@ public class FileDecryptionManager {
                 FileEncryptionManager.logSafe(repository, sourceName, finalName, "DECRYPT", sourceSize, "SUCCESS", startTime, null);
                 return new DecryptionResult(true, finalUri, finalName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
             }
+        } catch (OutOfMemoryError oom) {
+            FileEncryptionManager.cleanFile(siblingPartFile);
+            if (createdSafFile != null) {
+                try {
+                    createdSafFile.delete();
+                } catch (Exception ignored) {
+                }
+            }
+            AppLogger.e(TAG, "Out of memory publishing decrypted file", oom);
+            FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "FAILED", startTime, "OutOfMemoryError");
+            return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime,
+                    "Insufficient memory saving decrypted file. Please close background apps and try again.");
         } catch (Exception e) {
             FileEncryptionManager.cleanFile(siblingPartFile);
             if (createdSafFile != null) {
@@ -249,8 +277,11 @@ public class FileDecryptionManager {
                 }
             }
             AppLogger.e(TAG, "Publishing decrypted file failed", e);
-            FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "FAILED", startTime, e.getMessage());
-            return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Error: " + e.getMessage());
+            String detail = e.getMessage() != null && !e.getMessage().isEmpty()
+                    ? e.getClass().getSimpleName() + ": " + e.getMessage()
+                    : e.getClass().getSimpleName();
+            FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "FAILED", startTime, detail);
+            return new DecryptionResult(false, null, targetFileName, stageResult.getOriginalMimeType(), 0, System.currentTimeMillis() - startTime, "Error: " + detail);
         }
     }
 
