@@ -45,7 +45,7 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
 
     public FileAdapter(FileItemListener listener) {
         this.listener = listener;
-        setHasStableIds(true);
+        setHasStableIds(false);
     }
 
     public void setItems(List<FileItem> newItems) {
@@ -65,14 +65,19 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
             public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
                 FileItem oldItem = items.get(oldItemPosition);
                 FileItem newItem = safeNewItems.get(newItemPosition);
-                return oldItem.getId().equals(newItem.getId());
+                String oldId = oldItem.getId();
+                String newId = newItem.getId();
+                return oldId != null && oldId.equals(newId);
             }
 
             @Override
             public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
                 FileItem oldItem = items.get(oldItemPosition);
                 FileItem newItem = safeNewItems.get(newItemPosition);
-                return oldItem.getName().equals(newItem.getName()) &&
+                String oldName = oldItem.getName() != null ? oldItem.getName() : "";
+                String newName = newItem.getName() != null ? newItem.getName() : "";
+                return oldName.equals(newName) &&
+                       oldItem.isDirectory() == newItem.isDirectory() &&
                        oldItem.getSize() == newItem.getSize() &&
                        oldItem.getLastModified() == newItem.getLastModified() &&
                        oldItem.isSelected() == newItem.isSelected();
@@ -117,12 +122,6 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
             this.dimFiles = dimFiles;
             notifyDataSetChanged();
         }
-    }
-
-    @Override
-    public long getItemId(int position) {
-        FileItem item = items.get(position);
-        return item.getId() != null ? item.getId().hashCode() : position;
     }
 
     @Override

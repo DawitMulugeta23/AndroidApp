@@ -43,30 +43,53 @@ public class MediaStoreManager {
 
         try (Cursor cursor = resolver.query(collectionUri, projection, selection, selectionArgs, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
             if (cursor != null && cursor.moveToFirst()) {
-                int idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);
-                int nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
-                int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE);
-                int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE);
-                int dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED);
+                int idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID);
+                int nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+                int sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE);
+                int mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
+                int dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
                 int dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA);
 
                 do {
+                    if (idCol == -1 || cursor.isNull(idCol)) continue;
                     long id = cursor.getLong(idCol);
-                    String name = cursor.getString(nameCol);
-                    long size = cursor.getLong(sizeCol);
-                    String mime = cursor.getString(mimeCol);
-                    long date = cursor.getLong(dateCol);
-                    String dataPath = dataCol != -1 ? cursor.getString(dataCol) : null;
+                    String rawName = (nameCol != -1 && !cursor.isNull(nameCol)) ? cursor.getString(nameCol) : null;
+                    long size = (sizeCol != -1 && !cursor.isNull(sizeCol)) ? cursor.getLong(sizeCol) : 0L;
+                    String rawMime = (mimeCol != -1 && !cursor.isNull(mimeCol)) ? cursor.getString(mimeCol) : null;
+                    long date = (dateCol != -1 && !cursor.isNull(dateCol)) ? cursor.getLong(dateCol) : 0L;
+                    String dataPath = (dataCol != -1 && !cursor.isNull(dataCol)) ? cursor.getString(dataCol) : null;
+
+                    String resolvedName;
+                    if (rawName != null && !rawName.isEmpty()) {
+                        resolvedName = rawName;
+                    } else if (dataPath != null && !dataPath.isEmpty()) {
+                        int slash = dataPath.lastIndexOf('/');
+                        resolvedName = (slash >= 0 && slash < dataPath.length() - 1) ? dataPath.substring(slash + 1) : dataPath;
+                    } else {
+                        resolvedName = "Unknown";
+                    }
+
+                    String resolvedMime = rawMime;
+                    if (resolvedMime == null || resolvedMime.isEmpty()) {
+                        int dot = resolvedName.lastIndexOf('.');
+                        if (dot >= 0 && dot < resolvedName.length() - 1) {
+                            String ext = resolvedName.substring(dot + 1).toLowerCase(java.util.Locale.getDefault());
+                            resolvedMime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                        }
+                        if (resolvedMime == null || resolvedMime.isEmpty()) {
+                            resolvedMime = "application/octet-stream";
+                        }
+                    }
 
                     Uri fileUri = Uri.withAppendedPath(collectionUri, String.valueOf(id));
                     String resolvedPath = (dataPath != null && !dataPath.isEmpty()) ? dataPath : fileUri.toString();
                     fileItems.add(new FileItem(
                             String.valueOf(id),
-                            name != null ? name : "Unknown",
+                            resolvedName,
                             fileUri,
                             resolvedPath,
                             size,
-                            mime,
+                            resolvedMime,
                             date,
                             false
                     ));

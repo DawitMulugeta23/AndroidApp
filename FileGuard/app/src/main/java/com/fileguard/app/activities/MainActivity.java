@@ -108,12 +108,16 @@ public class MainActivity extends AppCompatActivity {
                 new ActivityResultContracts.RequestMultiplePermissions(),
                 permissions -> {
                     boolean granted = PermissionManager.hasStoragePermissions(this);
-                    if (granted) {
-                        AppLogger.i(TAG, "Storage permissions granted by user.");
-                        Toast.makeText(this, "Device storage access granted. Filesystem indexed automatically.", Toast.LENGTH_SHORT).show();
+                    boolean fullAccess = PermissionManager.hasFullFileAccess(this);
+                    if (fullAccess) {
+                        AppLogger.i(TAG, "Full storage access granted by user.");
+                        Toast.makeText(this, "All Files Access granted. Local storage and SD card ready.", Toast.LENGTH_SHORT).show();
+                    } else if (granted) {
+                        AppLogger.i(TAG, "Media permissions granted; MANAGE_EXTERNAL_STORAGE not yet granted.");
+                        Toast.makeText(this, "Media access granted. Enable All Files Access in Files to view all folders and files.", Toast.LENGTH_LONG).show();
                     } else {
                         AppLogger.w(TAG, "Storage permissions denied or partially granted.");
-                        Toast.makeText(this, "Storage permission restricted. Accessible media files will be loaded.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "Storage permission restricted. Grant All Files Access in Files to browse all folders.", Toast.LENGTH_LONG).show();
                     }
                 }
         );

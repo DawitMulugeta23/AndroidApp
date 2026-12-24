@@ -2,9 +2,6 @@ package com.fileguard.app.storage;
 
 import android.content.Context;
 import android.os.Environment;
-import android.os.StatFs;
-import android.os.storage.StorageManager;
-import android.os.storage.StorageVolume;
 
 import com.fileguard.app.utils.AppLogger;
 
@@ -56,66 +53,22 @@ public class StorageMeasurementProvider {
             ));
         }
 
-        // 2. Detect Removable SD Cards & USB OTG via StorageManager
+        // 2. Detect Removable SD Cards & USB OTG via StorageDeviceDetector (includes read-only mounts + fallback)
         boolean foundSdCard = false;
         boolean foundUsbOtg = false;
 
         try {
-            StorageManager sm = (StorageManager) context.getSystemService(Context.STORAGE_SERVICE);
-            if (sm != null) {
-                List<StorageVolume> volumes = sm.getStorageVolumes();
-                for (StorageVolume vol : volumes) {
-                    if (vol == null || vol.isPrimary()) continue;
-
-                    String name = vol.getDescription(context);
-                    String id = vol.getUuid() != null ? vol.getUuid() : "ext_vol_" + measurements.size();
-                    String state = vol.getState();
-                    boolean isMounted = Environment.MEDIA_MOUNTED.equals(state);
-
-                    StorageDeviceDetector.StorageDeviceType type = StorageDeviceDetector.StorageDeviceType.SD_CARD;
-                    if (name != null && (name.toLowerCase().contains("usb") || name.toLowerCase().contains("otg"))) {
-                        type = StorageDeviceDetector.StorageDeviceType.USB_OTG;
-                    }
-
-                    if (type == StorageDeviceDetector.StorageDeviceType.SD_CARD) foundSdCard = true;
-                    if (type == StorageDeviceDetector.StorageDeviceType.USB_OTG) foundUsbOtg = true;
-
-                    long total = 0, free = 0;
-                    String mountPath = "";
-                    boolean browseable = false;
-                    String availability = isMounted ? "Mounted and Accessible" : "Unmounted or Disconnected";
-
-                    try {
-                        File directory = vol.getDirectory();
-                        if (directory != null) {
-                            mountPath = directory.getAbsolutePath();
-                            if (isMounted) {
-                                if (directory.exists() && directory.canRead()) {
-                                    browseable = true;
-                                    StatFs stat = new StatFs(directory.getPath());
-                                    total = stat.getTotalBytes();
-                                    free = stat.getAvailableBytes();
-                                } else {
-                                    availability = "Mounted but Access Restricted";
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {
-                        availability = "Unavailable / Disconnected";
-                    }
-
-                    measurements.add(new StorageDeviceDetector.StorageDeviceRecord(
-                            id,
-                            name != null ? name : (type == StorageDeviceDetector.StorageDeviceType.USB_OTG ? "USB OTG Storage" : "Removable SD Card"),
-                            type,
-                            total,
-                            free,
-                            isMounted,
-                            mountPath,
-                            browseable,
-                            availability
-                    ));
+            List<StorageDeviceDetector.StorageDeviceRecord> detected = StorageDeviceDetector.detectStorageDevices(context);
+            for (StorageDeviceDetector.StorageDeviceRecord record : detected) {
+                if (record == null || record.getDeviceType() == StorageDeviceDetector.StorageDeviceType.INTERNAL) {
+                    continue;
                 }
+                if (record.getDeviceType() == StorageDeviceDetector.StorageDeviceType.SD_CARD) {
+                    foundSdCard = true;
+                } else if (record.getDeviceType() == StorageDeviceDetector.StorageDeviceType.USB_OTG) {
+                    foundUsbOtg = true;
+                }
+                measurements.add(record);
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error querying storage volumes", e);

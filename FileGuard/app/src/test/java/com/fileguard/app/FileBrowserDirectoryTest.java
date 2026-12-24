@@ -98,4 +98,26 @@ public class FileBrowserDirectoryTest {
 
         assertEquals(3, foundCount);
     }
+
+    @Test
+    public void testHiddenDotfilesAndExtensionlessFilesAreEnumeratedAsIs() throws Exception {
+        File rootDir = tempFolder.newFolder("browser_all_entries");
+        File dotFile = new File(rootDir, ".nomedia");
+        assertTrue(dotFile.createNewFile());
+        File dotDir = new File(rootDir, ".hidden_folder");
+        assertTrue(dotDir.mkdir());
+        File noExt = new File(rootDir, "README");
+        assertTrue(noExt.createNewFile());
+
+        File[] children = rootDir.listFiles();
+        assertNotNull(children);
+        assertEquals(3, children.length);
+    }
+
+    @Test
+    public void testFormatTreeDocIdLabel() {
+        assertEquals("Internal Storage", com.fileguard.app.viewmodels.FileBrowserViewModel.formatTreeDocIdLabel("primary:"));
+        assertEquals("SD Card (ABCD-1234)", com.fileguard.app.viewmodels.FileBrowserViewModel.formatTreeDocIdLabel("ABCD-1234:"));
+        assertEquals("Photos", com.fileguard.app.viewmodels.FileBrowserViewModel.formatTreeDocIdLabel("ABCD-1234:DCIM/Photos"));
+    }
 }

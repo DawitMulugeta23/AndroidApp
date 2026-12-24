@@ -17,8 +17,10 @@ import androidx.lifecycle.MutableLiveData;
 import com.fileguard.app.models.FileFilter;
 import com.fileguard.app.models.FileItem;
 import com.fileguard.app.models.FileSortOption;
+import com.fileguard.app.storage.StorageAccessManager;
 import com.fileguard.app.storage.StorageDeviceDetector;
 import com.fileguard.app.utils.AppLogger;
+import com.fileguard.app.utils.PermissionManager;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -28,15 +30,45 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * ViewModel managing direct, on-demand filesystem and SAF directory browsing.
  * Supports browsing, single source file selection, and destination folder selection
- * with breadcrumb path tracking, storage volume switching, search, and no extension filtering.
+ * with breadcrumb path tracking for both local/SD volumes and SAF document trees,
+ * storage volume switching, search, and no extension filtering.
  */
 public class FileBrowserViewModel extends AndroidViewModel {
 
     private static final String TAG = "FileBrowserViewModel";
+
+    public static final String RESTRICTION_ALL_FILES_PERMISSION = "ALL_FILES_PERMISSION";
+    public static final String RESTRICTION_ANDROID_RESTRICTED_DIR = "ANDROID_RESTRICTED_DIR";
+    public static final String RESTRICTION_UNREADABLE = "UNREADABLE";
+
+    public static final class SafBreadcrumb {
+        private final String documentId;
+        private final String displayName;
+        private final Uri documentUri;
+
+        public SafBreadcrumb(String documentId, String displayName, Uri documentUri) {
+            this.documentId = documentId;
+            this.displayName = displayName != null && !displayName.isEmpty() ? displayName : "Folder";
+            this.documentUri = documentUri;
+        }
+
+        public String getDocumentId() {
+            return documentId;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
+
+        public Uri getDocumentUri() {
+            return documentUri;
+        }
+    }
 
     private final MutableLiveData<List<FileItem>> files = new MutableLiveData<>(new ArrayList<>());
     private final MutableLiveData<String> currentFolderName = new MutableLiveData<>("Internal Storage");
@@ -48,16 +80,22 @@ public class FileBrowserViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> isGridView = new MutableLiveData<>(false);
     private final MutableLiveData<FileItem> singleSelectedFile = new MutableLiveData<>(null);
     private final MutableLiveData<String> errorMessage = new MutableLiveData<>(null);
+    private final MutableLiveData<String> restrictionState = new MutableLiveData<>(null);
+    private final MutableLiveData<Integer> safBreadcrumbVersion = new MutableLiveData<>(0);
+    private final MutableLiveData<FileFilter> currentFilterLive = new MutableLiveData<>(FileFilter.ALL);
 
     private final List<FileItem> rawFiles = new ArrayList<>();
+    private final List<SafBreadcrumb> safBreadcrumbs = new ArrayList<>();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final AtomicInteger loadGeneration = new AtomicInteger(0);
 
     private FileFilter currentFilter = FileFilter.ALL;
     private FileSortOption currentSort = FileSortOption.NAME_ASC;
     private String searchQuery = "";
     private File currentDirectory;
     private File rootDirectory;
-    private String currentVolumeLabel = "Internal Storage";
+    private String currentVolumeLabel = "Internal Shared Storage";
+    private Uri safTreeRootUri;
     private boolean forceShowAllFiles = false;
     private boolean singleSelectionMode = false;
 
@@ -92,6 +130,14 @@ public class FileBrowserViewModel extends AndroidViewModel {
         return currentVolumeLabel;
     }
 
+    public Uri getSafTreeRootUri() {
+        return safTreeRootUri;
+    }
+
+    public boolean isSafMode() {
+        return safTreeRootUri != null && currentDirectory == null;
+    }
+
     public LiveData<Boolean> getIsLoading() {
         return isLoading;
     }
@@ -114,6 +160,18 @@ public class FileBrowserViewModel extends AndroidViewModel {
 
     public LiveData<String> getErrorMessage() {
         return errorMessage;
+    }
+
+    public LiveData<String> getRestrictionState() {
+        return restrictionState;
+    }
+
+    public LiveData<Integer> getSafBreadcrumbVersion() {
+        return safBreadcrumbVersion;
+    }
+
+    public LiveData<FileFilter> getCurrentFilter() {
+        return currentFilterLive;
     }
 
     public void clearErrorMessage() {
@@ -178,50 +236,212 @@ public class FileBrowserViewModel extends AndroidViewModel {
     }
 
     public void setFilter(FileFilter filter) {
-        if (forceShowAllFiles) {
-            this.currentFilter = FileFilter.ALL;
+        FileFilter targetFilter = (forceShowAllFiles || filter == null) ? FileFilter.ALL : filter;
+        this.currentFilter = targetFilter;
+        currentFilterLive.setValue(targetFilter);
+        if (isRecursiveCategoryFilter(targetFilter) && currentDirectory != null) {
+            loadCategoryFilesRecursively(currentDirectory, targetFilter);
         } else {
-            this.currentFilter = filter;
+            applyFilterAndSort();
         }
-        applyFilterAndSort();
+    }
+
+    private boolean isRecursiveCategoryFilter(FileFilter filter) {
+        return filter == FileFilter.IMAGES
+                || filter == FileFilter.VIDEOS
+                || filter == FileFilter.AUDIO
+                || filter == FileFilter.DOCUMENTS
+                || filter == FileFilter.ARCHIVES
+                || filter == FileFilter.OTHERS;
+    }
+
+    private void loadCategoryFilesRecursively(File root, FileFilter filter) {
+        final int generation = loadGeneration.incrementAndGet();
+        isLoading.setValue(true);
+
+        executor.execute(() -> {
+            List<FileItem> matches = new ArrayList<>();
+            java.util.ArrayDeque<java.util.Map.Entry<File, Integer>> stack = new java.util.ArrayDeque<>();
+            java.util.Set<String> visited = new java.util.HashSet<>();
+            stack.push(new java.util.AbstractMap.SimpleEntry<>(root, 0));
+
+            while (!stack.isEmpty()) {
+                if (generation != loadGeneration.get()) return;
+                java.util.Map.Entry<File, Integer> entry = stack.pop();
+                File dir = entry.getKey();
+                int depth = entry.getValue();
+                if (depth > 16 || dir == null || isAndroidScopedRestrictedDirectory(dir)) continue;
+
+                String canonical = StorageDeviceDetector.canonicalPathOrRaw(dir);
+                if (!visited.add(canonical)) continue;
+
+                File[] children;
+                try {
+                    children = dir.listFiles();
+                } catch (SecurityException se) {
+                    continue;
+                }
+                if (children == null) continue;
+
+                for (File child : children) {
+                    if (generation != loadGeneration.get()) return;
+                    if (child == null) continue;
+                    boolean isDir = child.isDirectory();
+                    if (isDir) {
+                        if (!isAndroidScopedRestrictedDirectory(child)) {
+                            stack.push(new java.util.AbstractMap.SimpleEntry<>(child, depth + 1));
+                        }
+                    } else {
+                        Uri uri = Uri.fromFile(child);
+                        String mime = resolveMimeType(child, false);
+                        File parent = child.getParentFile();
+                        FileItem item = new FileItem(
+                                child.getAbsolutePath(),
+                                child.getName(),
+                                uri,
+                                parent != null ? Uri.fromFile(parent) : Uri.fromFile(dir),
+                                child.getAbsolutePath(),
+                                child.length(),
+                                mime,
+                                child.lastModified(),
+                                false
+                        );
+                        if (matchesFilterFor(item, filter) && matchesSearch(item)) {
+                            matches.add(item);
+                        }
+                    }
+                }
+            }
+
+            if (generation != loadGeneration.get()) return;
+            Collections.sort(matches, getComparator(currentSort));
+            if (generation == loadGeneration.get()) {
+                files.postValue(matches);
+                isLoading.postValue(false);
+            }
+        });
     }
 
     public void setSort(FileSortOption sort) {
         this.currentSort = sort;
-        applyFilterAndSort();
+        if (isRecursiveCategoryFilter(currentFilter) && currentDirectory != null) {
+            loadCategoryFilesRecursively(currentDirectory, currentFilter);
+        } else {
+            applyFilterAndSort();
+        }
     }
 
     public void setSearchQuery(String query) {
         this.searchQuery = query != null ? query.trim().toLowerCase(Locale.getDefault()) : "";
-        applyFilterAndSort();
+        if (isRecursiveCategoryFilter(currentFilter) && currentDirectory != null) {
+            loadCategoryFilesRecursively(currentDirectory, currentFilter);
+        } else {
+            applyFilterAndSort();
+        }
     }
 
     public void loadDefaultMediaFiles() {
         File extDir = Environment.getExternalStorageDirectory();
         this.rootDirectory = extDir;
-        this.currentVolumeLabel = "Internal Storage";
+        this.currentVolumeLabel = "Internal Shared Storage";
+        this.safTreeRootUri = null;
+        clearSafBreadcrumbs();
         loadDirectory(extDir);
+    }
+
+    /**
+     * Loads a directory and aligns rootDirectory/currentVolumeLabel with whichever storage volume
+     * contains it (e.g., when opened from Storage Access Dashboard for an SD card path).
+     */
+    public void loadDirectoryAsVolume(File directory) {
+        if (directory == null) {
+            loadDefaultMediaFiles();
+            return;
+        }
+        String targetCanonical = StorageDeviceDetector.canonicalPathOrRaw(directory);
+        List<StorageDeviceDetector.StorageDeviceRecord> volumes = getAvailableStorageVolumes();
+        for (StorageDeviceDetector.StorageDeviceRecord vol : volumes) {
+            if (vol == null || vol.getMountPath().isEmpty()) continue;
+            File volRoot = new File(vol.getMountPath());
+            String volCanonical = StorageDeviceDetector.canonicalPathOrRaw(volRoot);
+            if (!volCanonical.isEmpty() && (targetCanonical.equals(volCanonical)
+                    || targetCanonical.startsWith(volCanonical + File.separator))) {
+                this.rootDirectory = volRoot;
+                this.currentVolumeLabel = vol.getVolumeName();
+                break;
+            }
+        }
+        this.safTreeRootUri = null;
+        clearSafBreadcrumbs();
+        loadDirectory(directory);
     }
 
     public List<StorageDeviceDetector.StorageDeviceRecord> getAvailableStorageVolumes() {
         return StorageDeviceDetector.detectStorageDevices(getApplication());
     }
 
+    public List<Uri> getPersistedSafTrees() {
+        return new StorageAccessManager(getApplication()).getPersistedTreeUris();
+    }
+
     public void switchStorageVolume(StorageDeviceDetector.StorageDeviceRecord volume) {
         if (volume == null) return;
-        if (!volume.isMounted() || !volume.isBrowseable() || volume.getMountPath().isEmpty()) {
-            errorMessage.setValue("'" + volume.getVolumeName() + "' is unavailable or restricted (" + volume.getAvailabilityStatus() + ").");
+        if (!volume.isMounted()) {
+            errorMessage.setValue("'" + volume.getVolumeName() + "' is unmounted or disconnected.");
             return;
         }
-        File target = new File(volume.getMountPath());
-        if (!target.exists() || !target.canRead()) {
-            errorMessage.setValue("Access to '" + volume.getVolumeName() + "' is restricted.");
+
+        String mountPath = volume.getMountPath();
+        if (mountPath.isEmpty()) {
+            // Try persisted SAF tree matching this volume UUID before prompting picker
+            Uri matchingTree = findPersistedTreeForVolume(volume.getVolumeId());
+            if (matchingTree != null) {
+                openTreeRoot(matchingTree, volume.getVolumeName());
+                return;
+            }
+            errorMessage.setValue("'" + volume.getVolumeName() + "' requires selecting its folder via the System Folder Picker.");
             return;
         }
+
+        File target = new File(mountPath);
+        if (!target.exists()) {
+            errorMessage.setValue("'" + volume.getVolumeName() + "' is unavailable.");
+            return;
+        }
+
         this.rootDirectory = target;
         this.currentVolumeLabel = volume.getVolumeName();
+        this.safTreeRootUri = null;
+        clearSafBreadcrumbs();
         clearSingleSelection();
+
+        // If direct read is blocked on Android 11+ and user already granted SAF tree for this volume, use it seamlessly.
+        if (!target.canRead() && !PermissionManager.hasFullFileAccess(getApplication())) {
+            Uri matchingTree = findPersistedTreeForVolume(volume.getVolumeId());
+            if (matchingTree != null) {
+                openTreeRoot(matchingTree, volume.getVolumeName());
+                return;
+            }
+        }
+
         loadDirectory(target);
+    }
+
+    private Uri findPersistedTreeForVolume(String volumeId) {
+        if (volumeId == null || volumeId.isEmpty() || "internal_primary".equals(volumeId)) {
+            return null;
+        }
+        for (Uri uri : getPersistedSafTrees()) {
+            try {
+                String docId = DocumentsContract.getTreeDocumentId(uri);
+                if (docId != null && docId.toLowerCase(Locale.getDefault())
+                        .startsWith(volumeId.toLowerCase(Locale.getDefault()) + ":")) {
+                    return uri;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
     }
 
     public void loadDirectory(File directory) {
@@ -237,17 +457,19 @@ public class FileBrowserViewModel extends AndroidViewModel {
             errorMessage.setValue("Selected path is not a folder.");
             return;
         }
-        if (!directory.canRead()) {
-            errorMessage.setValue("Access to '" + directory.getName() + "' is restricted by the system.");
-            return;
-        }
 
+        final int generation = loadGeneration.incrementAndGet();
         isLoading.setValue(true);
+        restrictionState.setValue(null);
+        currentFilter = FileFilter.ALL;
+        currentFilterLive.setValue(FileFilter.ALL);
+        safTreeRootUri = null;
+        clearSafBreadcrumbs();
         currentDirectory = directory;
         currentDirectoryLive.setValue(directory);
 
         String folderTitle;
-        if (rootDirectory != null && directory.equals(rootDirectory)) {
+        if (rootDirectory != null && sameDirectory(directory, rootDirectory)) {
             folderTitle = currentVolumeLabel;
         } else {
             folderTitle = directory.getName().isEmpty() ? currentVolumeLabel : directory.getName();
@@ -270,47 +492,82 @@ public class FileBrowserViewModel extends AndroidViewModel {
 
         executor.execute(() -> {
             try {
+                boolean hasFullAccess = PermissionManager.hasFullFileAccess(getApplication());
+                boolean isAndroidRestricted = isAndroidScopedRestrictedDirectory(targetDir);
+
                 List<FileItem> result = new ArrayList<>();
-                File[] children = targetDir.listFiles();
+                File[] children = null;
+                try {
+                    children = targetDir.listFiles();
+                } catch (SecurityException se) {
+                    AppLogger.w(TAG, "SecurityException listing directory: " + targetDir.getAbsolutePath());
+                }
+
                 if (children == null) {
-                    errorMessage.postValue("Cannot list contents of '" + targetDir.getName() + "'. Location may be restricted.");
+                    if (generation == loadGeneration.get()) {
+                        if (isAndroidRestricted) {
+                            restrictionState.postValue(RESTRICTION_ANDROID_RESTRICTED_DIR);
+                        } else if (!hasFullAccess) {
+                            restrictionState.postValue(RESTRICTION_ALL_FILES_PERMISSION);
+                        } else {
+                            restrictionState.postValue(RESTRICTION_UNREADABLE);
+                        }
+                    }
                 } else {
                     for (File child : children) {
                         if (child == null) continue;
+                        boolean isDir = child.isDirectory();
                         Uri uri = Uri.fromFile(child);
-                        String mime = resolveMimeType(child);
+                        String mime = resolveMimeType(child, isDir);
                         FileItem item = new FileItem(
-                                uri.toString(),
+                                child.getAbsolutePath(),
                                 child.getName(),
                                 uri,
                                 Uri.fromFile(targetDir),
                                 child.getAbsolutePath(),
-                                child.isDirectory() ? 0 : child.length(),
+                                isDir ? 0 : child.length(),
                                 mime,
                                 child.lastModified(),
-                                child.isDirectory()
+                                isDir
                         );
                         if (selectedId != null && selectedId.equals(item.getId())) {
                             item.setSelected(true);
                         }
                         result.add(item);
                     }
+                    if (generation == loadGeneration.get()) {
+                        if (isAndroidRestricted && result.isEmpty()) {
+                            restrictionState.postValue(RESTRICTION_ANDROID_RESTRICTED_DIR);
+                        } else if (!hasFullAccess) {
+                            // Partial listing is expected on Android 11+ without MANAGE_EXTERNAL_STORAGE
+                            restrictionState.postValue(RESTRICTION_ALL_FILES_PERMISSION);
+                        } else {
+                            restrictionState.postValue(null);
+                        }
+                    }
                 }
+
+                if (generation != loadGeneration.get()) return;
 
                 synchronized (rawFiles) {
                     rawFiles.clear();
                     rawFiles.addAll(result);
                 }
 
-                applyFilterAndSort();
-            } catch (SecurityException se) {
-                AppLogger.e(TAG, "Access restricted for directory: " + targetDir.getAbsolutePath(), se);
-                errorMessage.postValue("Access restricted for this folder.");
+                List<FileItem> filtered = computeFilteredAndSorted();
+                if (generation == loadGeneration.get()) {
+                    files.postValue(filtered);
+                }
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error directly listing directory: " + targetDir.getAbsolutePath(), e);
-                errorMessage.postValue("Unable to open folder: " + e.getMessage());
+                if (generation == loadGeneration.get()) {
+                    restrictionState.postValue(RESTRICTION_UNREADABLE);
+                    errorMessage.postValue("Unable to open folder: " + e.getMessage());
+                }
             } finally {
-                isLoading.postValue(false);
+                if (generation == loadGeneration.get()) {
+                    isLoading.postValue(false);
+                }
             }
         });
     }
@@ -325,7 +582,7 @@ public class FileBrowserViewModel extends AndroidViewModel {
             return false;
         }
         if (!currentDirectory.canWrite()) {
-            errorMessage.setValue("Cannot create folder here. Location is read-only or restricted.");
+            errorMessage.setValue("Cannot create folder here. Location is read-only or requires All Files Access.");
             return false;
         }
         File newDir = new File(currentDirectory, cleanName);
@@ -342,113 +599,201 @@ public class FileBrowserViewModel extends AndroidViewModel {
         return created;
     }
 
+    /**
+     * Opens a persisted or newly granted SAF document tree at its root directory.
+     */
+    public void openTreeRoot(Uri treeUri) {
+        openTreeRoot(treeUri, null);
+    }
+
+    public void openTreeRoot(Uri treeUri, String customLabel) {
+        if (treeUri == null) return;
+        if ("file".equalsIgnoreCase(treeUri.getScheme()) && treeUri.getPath() != null) {
+            loadDirectoryAsVolume(new File(treeUri.getPath()));
+            return;
+        }
+
+        try {
+            String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId);
+            String label = customLabel;
+            if (label == null || label.trim().isEmpty()) {
+                DocumentFile rootDoc = DocumentFile.fromTreeUri(getApplication(), treeUri);
+                label = (rootDoc != null && rootDoc.getName() != null && !rootDoc.getName().isEmpty())
+                        ? rootDoc.getName()
+                        : formatTreeDocIdLabel(rootDocId);
+            }
+
+            this.safTreeRootUri = treeUri;
+            synchronized (safBreadcrumbs) {
+                safBreadcrumbs.clear();
+                safBreadcrumbs.add(new SafBreadcrumb(rootDocId, label, rootDocUri));
+            }
+            this.currentVolumeLabel = label;
+            safBreadcrumbVersion.setValue(safBreadcrumbVersion.getValue() == null ? 1 : safBreadcrumbVersion.getValue() + 1);
+            loadSafDocumentById(treeUri, rootDocId, rootDocUri, label);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to open SAF tree root: " + treeUri, e);
+            errorMessage.setValue("Unable to open folder tree: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Navigates into a child folder inside the currently open SAF tree URI.
+     * Avoids the DocumentFile.fromTreeUri() trap that always resets back to the tree root.
+     */
+    public void loadTreeSubfolder(Uri childUri, String displayName) {
+        if (childUri == null) return;
+        if ("file".equalsIgnoreCase(childUri.getScheme()) && childUri.getPath() != null) {
+            loadDirectory(new File(childUri.getPath()));
+            return;
+        }
+        if (safTreeRootUri == null) {
+            openTreeRoot(childUri, displayName);
+            return;
+        }
+
+        try {
+            String docId = DocumentsContract.getDocumentId(childUri);
+            Uri normalizedDocUri = DocumentsContract.buildDocumentUriUsingTree(safTreeRootUri, docId);
+            String label = (displayName != null && !displayName.trim().isEmpty())
+                    ? displayName
+                    : formatTreeDocIdLabel(docId);
+
+            synchronized (safBreadcrumbs) {
+                // Avoid duplicate consecutive breadcrumb entries on reload
+                if (safBreadcrumbs.isEmpty() || !safBreadcrumbs.get(safBreadcrumbs.size() - 1).getDocumentId().equals(docId)) {
+                    safBreadcrumbs.add(new SafBreadcrumb(docId, label, normalizedDocUri));
+                }
+            }
+            safBreadcrumbVersion.setValue(safBreadcrumbVersion.getValue() == null ? 1 : safBreadcrumbVersion.getValue() + 1);
+            loadSafDocumentById(safTreeRootUri, docId, normalizedDocUri, label);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to open SAF subfolder: " + childUri, e);
+            errorMessage.setValue("Unable to open subfolder: " + e.getMessage());
+        }
+    }
+
     public void loadTreeFolder(Uri treeUri) {
         if (treeUri == null) return;
         if ("file".equalsIgnoreCase(treeUri.getScheme()) && treeUri.getPath() != null) {
             loadDirectory(new File(treeUri.getPath()));
             return;
         }
+        if (safTreeRootUri != null && DocumentsContract.isDocumentUri(getApplication(), treeUri)) {
+            loadTreeSubfolder(treeUri, null);
+        } else {
+            openTreeRoot(treeUri);
+        }
+    }
 
+    public void navigateToSafBreadcrumb(int index) {
+        SafBreadcrumb target = null;
+        synchronized (safBreadcrumbs) {
+            if (index >= 0 && index < safBreadcrumbs.size()) {
+                target = safBreadcrumbs.get(index);
+                while (safBreadcrumbs.size() > index + 1) {
+                    safBreadcrumbs.remove(safBreadcrumbs.size() - 1);
+                }
+            }
+        }
+        if (target != null && safTreeRootUri != null) {
+            safBreadcrumbVersion.setValue(safBreadcrumbVersion.getValue() == null ? 1 : safBreadcrumbVersion.getValue() + 1);
+            loadSafDocumentById(safTreeRootUri, target.getDocumentId(), target.getDocumentUri(), target.getDisplayName());
+        }
+    }
+
+    private void loadSafDocumentById(Uri treeRootUri, String docId, Uri docUri, String displayName) {
+        final int generation = loadGeneration.incrementAndGet();
         isLoading.setValue(true);
+        restrictionState.setValue(null);
         currentDirectory = null;
         currentDirectoryLive.setValue(null);
-        currentFolderUri.setValue(treeUri);
+        currentFolderUri.setValue(docUri);
+        currentFolderName.setValue(displayName != null ? displayName : "Folder");
 
         executor.execute(() -> {
             try {
                 List<FileItem> result = new ArrayList<>();
-                DocumentFile documentFile = DocumentFile.fromTreeUri(getApplication(), treeUri);
-                if (documentFile == null) {
-                    documentFile = DocumentFile.fromSingleUri(getApplication(), treeUri);
-                }
+                Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeRootUri, docId);
+                ContentResolver resolver = getApplication().getContentResolver();
+                String[] projection = new String[]{
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        DocumentsContract.Document.COLUMN_SIZE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                };
 
-                if (documentFile != null) {
-                    currentFolderName.postValue(documentFile.getName() != null ? documentFile.getName() : "Folder");
+                try (Cursor cursor = resolver.query(childrenUri, projection, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+                        int nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                        int mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+                        int sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
+                        int modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
 
-                    DocumentFile[] docFiles = documentFile.listFiles();
-                    if (docFiles != null && docFiles.length > 0) {
-                        for (DocumentFile doc : docFiles) {
-                            if (doc == null) continue;
-                            String mime = doc.getType();
-                            if (mime == null || mime.isEmpty()) {
-                                mime = doc.isDirectory() ? "inode/directory" : "application/octet-stream";
-                            }
+                        do {
+                            String childDocId = idCol != -1 && !cursor.isNull(idCol) ? cursor.getString(idCol) : "";
+                            if (childDocId.isEmpty()) continue;
+                            String name = nameCol != -1 && !cursor.isNull(nameCol) ? cursor.getString(nameCol) : "Unknown";
+                            String mime = mimeCol != -1 && !cursor.isNull(mimeCol) ? cursor.getString(mimeCol) : "application/octet-stream";
+                            long size = sizeCol != -1 && !cursor.isNull(sizeCol) ? cursor.getLong(sizeCol) : 0L;
+                            long mod = modCol != -1 && !cursor.isNull(modCol) ? cursor.getLong(modCol) : 0L;
+
+                            boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+                            Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeRootUri, childDocId);
+
                             result.add(new FileItem(
-                                    doc.getUri().toString(),
-                                    doc.getName() != null ? doc.getName() : "Unknown",
-                                    doc.getUri(),
-                                    treeUri,
-                                    doc.getUri().getPath(),
-                                    doc.length(),
-                                    mime,
-                                    doc.lastModified(),
-                                    doc.isDirectory()
+                                    childUri.toString(),
+                                    name,
+                                    childUri,
+                                    docUri,
+                                    childUri.getPath(),
+                                    isDir ? 0 : size,
+                                    isDir ? "inode/directory" : mime,
+                                    mod,
+                                    isDir
                             ));
-                        }
-                    } else {
-                        // DocumentsContract fallback for SAF content provider directories
-                        try {
-                            String docId = DocumentsContract.getDocumentId(treeUri);
-                            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId);
-                            ContentResolver resolver = getApplication().getContentResolver();
-                            String[] projection = new String[]{
-                                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                                    DocumentsContract.Document.COLUMN_MIME_TYPE,
-                                    DocumentsContract.Document.COLUMN_SIZE,
-                                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
-                            };
-                            try (Cursor cursor = resolver.query(childrenUri, projection, null, null, null)) {
-                                if (cursor != null && cursor.moveToFirst()) {
-                                    int idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-                                    int nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-                                    int mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
-                                    int sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
-                                    int modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
-
-                                    do {
-                                        String childDocId = idCol != -1 ? cursor.getString(idCol) : "";
-                                        String name = nameCol != -1 ? cursor.getString(nameCol) : "Unknown";
-                                        String mime = mimeCol != -1 ? cursor.getString(mimeCol) : "application/octet-stream";
-                                        long size = sizeCol != -1 ? cursor.getLong(sizeCol) : 0;
-                                        long mod = modCol != -1 ? cursor.getLong(modCol) : System.currentTimeMillis();
-
-                                        boolean isDir = "vnd.android.document/directory".equals(mime);
-                                        Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId);
-
-                                        result.add(new FileItem(
-                                                childUri.toString(),
-                                                name,
-                                                childUri,
-                                                treeUri,
-                                                childUri.getPath(),
-                                                isDir ? 0 : size,
-                                                isDir ? "inode/directory" : mime,
-                                                mod,
-                                                isDir
-                                        ));
-                                    } while (cursor.moveToNext());
-                                }
-                            }
-                        } catch (Exception innerE) {
-                            AppLogger.e(TAG, "DocumentsContract children query fallback failed", innerE);
-                        }
+                        } while (cursor.moveToNext());
                     }
                 }
+
+                if (generation != loadGeneration.get()) return;
 
                 synchronized (rawFiles) {
                     rawFiles.clear();
                     rawFiles.addAll(result);
                 }
 
-                applyFilterAndSort();
+                List<FileItem> filtered = computeFilteredAndSorted();
+                if (generation == loadGeneration.get()) {
+                    files.postValue(filtered);
+                }
             } catch (Exception e) {
-                AppLogger.e(TAG, "Error loading SAF tree folder: " + treeUri, e);
-                errorMessage.postValue("Unable to access folder: " + e.getMessage());
+                AppLogger.e(TAG, "Error loading SAF folder: " + docUri, e);
+                if (generation == loadGeneration.get()) {
+                    restrictionState.postValue(RESTRICTION_UNREADABLE);
+                    errorMessage.postValue("Unable to access folder: " + e.getMessage());
+                }
             } finally {
-                isLoading.postValue(false);
+                if (generation == loadGeneration.get()) {
+                    isLoading.postValue(false);
+                }
             }
         });
+    }
+
+    private void clearSafBreadcrumbs() {
+        synchronized (safBreadcrumbs) {
+            safBreadcrumbs.clear();
+        }
+    }
+
+    public List<SafBreadcrumb> getSafBreadcrumbs() {
+        synchronized (safBreadcrumbs) {
+            return new ArrayList<>(safBreadcrumbs);
+        }
     }
 
     public List<File> getBreadcrumbs() {
@@ -460,7 +805,7 @@ public class FileBrowserViewModel extends AndroidViewModel {
         int safety = 0;
         while (cursor != null && safety < 64) {
             crumbs.add(cursor);
-            if (stop != null && cursor.equals(stop)) {
+            if (stop != null && sameDirectory(cursor, stop)) {
                 break;
             }
             cursor = cursor.getParentFile();
@@ -473,6 +818,16 @@ public class FileBrowserViewModel extends AndroidViewModel {
     public void reloadCurrentFolder() {
         if (currentDirectory != null) {
             loadDirectory(currentDirectory);
+        } else if (safTreeRootUri != null) {
+            SafBreadcrumb current;
+            synchronized (safBreadcrumbs) {
+                current = safBreadcrumbs.isEmpty() ? null : safBreadcrumbs.get(safBreadcrumbs.size() - 1);
+            }
+            if (current != null) {
+                loadSafDocumentById(safTreeRootUri, current.getDocumentId(), current.getDocumentUri(), current.getDisplayName());
+            } else {
+                openTreeRoot(safTreeRootUri);
+            }
         } else if (currentFolderUri.getValue() != null) {
             loadTreeFolder(currentFolderUri.getValue());
         } else {
@@ -480,8 +835,8 @@ public class FileBrowserViewModel extends AndroidViewModel {
         }
     }
 
-    private String resolveMimeType(File file) {
-        if (file.isDirectory()) return "inode/directory";
+    private String resolveMimeType(File file, boolean isDir) {
+        if (isDir) return "inode/directory";
         String name = file.getName();
         int dot = name.lastIndexOf('.');
         if (dot >= 0 && dot < name.length() - 1) {
@@ -498,13 +853,62 @@ public class FileBrowserViewModel extends AndroidViewModel {
             if (parent != null) {
                 loadDirectory(parent);
             }
+            return;
+        }
+        if (isSafMode() && canNavigateUp()) {
+            int targetIndex;
+            synchronized (safBreadcrumbs) {
+                targetIndex = safBreadcrumbs.size() - 2;
+            }
+            if (targetIndex >= 0) {
+                navigateToSafBreadcrumb(targetIndex);
+            }
         }
     }
 
     public boolean canNavigateUp() {
-        if (currentDirectory == null) return false;
-        File boundary = rootDirectory != null ? rootDirectory : Environment.getExternalStorageDirectory();
-        return !currentDirectory.equals(boundary) && currentDirectory.getParentFile() != null;
+        if (currentDirectory != null) {
+            File boundary = rootDirectory != null ? rootDirectory : Environment.getExternalStorageDirectory();
+            return !sameDirectory(currentDirectory, boundary) && currentDirectory.getParentFile() != null;
+        }
+        if (isSafMode()) {
+            synchronized (safBreadcrumbs) {
+                return safBreadcrumbs.size() > 1;
+            }
+        }
+        return false;
+    }
+
+    private static boolean sameDirectory(File a, File b) {
+        if (a == null || b == null) return false;
+        if (a.equals(b)) return true;
+        return StorageDeviceDetector.canonicalPathOrRaw(a)
+                .equals(StorageDeviceDetector.canonicalPathOrRaw(b));
+    }
+
+    private static boolean isAndroidScopedRestrictedDirectory(File dir) {
+        if (dir == null) return false;
+        String path = StorageDeviceDetector.canonicalPathOrRaw(dir).replace('\\', '/').toLowerCase(Locale.getDefault());
+        return path.endsWith("/android/data")
+                || path.contains("/android/data/")
+                || path.endsWith("/android/obb")
+                || path.contains("/android/obb/");
+    }
+
+    public static String formatTreeDocIdLabel(String docId) {
+        if (docId == null || docId.isEmpty()) return "Folder";
+        int colon = docId.indexOf(':');
+        if (colon >= 0) {
+            String volume = docId.substring(0, colon);
+            String rel = docId.substring(colon + 1);
+            if (!rel.isEmpty()) {
+                int slash = rel.lastIndexOf('/');
+                return slash >= 0 && slash < rel.length() - 1 ? rel.substring(slash + 1) : rel;
+            }
+            if ("primary".equalsIgnoreCase(volume)) return "Internal Storage";
+            return "SD Card (" + volume + ")";
+        }
+        return docId;
     }
 
     public void toggleSelection(FileItem item) {
@@ -563,30 +967,42 @@ public class FileBrowserViewModel extends AndroidViewModel {
     }
 
     private void applyFilterAndSort() {
+        final int generation = loadGeneration.get();
         executor.execute(() -> {
-            List<FileItem> filtered = new ArrayList<>();
-            synchronized (rawFiles) {
-                for (FileItem item : rawFiles) {
-                    if (matchesFilter(item) && matchesSearch(item)) {
-                        filtered.add(item);
-                    }
-                }
+            if (generation != loadGeneration.get()) return;
+            List<FileItem> filtered = computeFilteredAndSorted();
+            if (generation == loadGeneration.get()) {
+                files.postValue(filtered);
             }
-
-            Collections.sort(filtered, getComparator(currentSort));
-            files.postValue(filtered);
         });
     }
 
+    private List<FileItem> computeFilteredAndSorted() {
+        List<FileItem> filtered = new ArrayList<>();
+        synchronized (rawFiles) {
+            for (FileItem item : rawFiles) {
+                if (matchesFilter(item) && matchesSearch(item)) {
+                    filtered.add(item);
+                }
+            }
+        }
+        Collections.sort(filtered, getComparator(currentSort));
+        return filtered;
+    }
+
     private boolean matchesFilter(FileItem item) {
-        if (forceShowAllFiles || currentFilter == FileFilter.ALL) return true;
-        if (currentFilter == FileFilter.FOLDERS) return item.isDirectory();
+        return matchesFilterFor(item, forceShowAllFiles ? FileFilter.ALL : currentFilter);
+    }
+
+    private boolean matchesFilterFor(FileItem item, FileFilter filter) {
+        if (filter == FileFilter.ALL) return true;
+        if (filter == FileFilter.FOLDERS) return item.isDirectory();
         if (item.isDirectory()) return false;
 
         String mime = item.getMimeType() != null ? item.getMimeType().toLowerCase(Locale.getDefault()) : "";
         String ext = item.getExtension();
 
-        switch (currentFilter) {
+        switch (filter) {
             case IMAGES:
                 return mime.startsWith("image/") || ext.equals("jpg") || ext.equals("jpeg") || ext.equals("png") || ext.equals("webp") || ext.equals("gif") || ext.equals("bmp") || ext.equals("svg") || ext.equals("heic");
             case VIDEOS:
@@ -594,7 +1010,12 @@ public class FileBrowserViewModel extends AndroidViewModel {
             case AUDIO:
                 return mime.startsWith("audio/") || ext.equals("mp3") || ext.equals("wav") || ext.equals("m4a") || ext.equals("aac") || ext.equals("flac") || ext.equals("ogg") || ext.equals("opus");
             case DOCUMENTS:
-                return mime.startsWith("text/") || mime.contains("pdf") || mime.contains("document") || mime.contains("msword") || mime.contains("sheet") || ext.equals("pdf") || ext.equals("txt") || ext.equals("docx") || ext.equals("xlsx") || ext.equals("pptx") || ext.equals("csv") || ext.equals("rtf") || ext.equals("odt") || ext.equals("epub");
+                return mime.startsWith("text/") || mime.contains("pdf") || mime.contains("document") || mime.contains("msword") || mime.contains("sheet")
+                        || ext.equals("pdf") || ext.equals("txt") || ext.equals("docx") || ext.equals("doc") || ext.equals("xlsx") || ext.equals("xls")
+                        || ext.equals("pptx") || ext.equals("ppt") || ext.equals("csv") || ext.equals("rtf") || ext.equals("odt") || ext.equals("epub")
+                        || ext.equals("html") || ext.equals("htm") || ext.equals("css") || ext.equals("js") || ext.equals("json") || ext.equals("xml")
+                        || ext.equals("md") || ext.equals("py") || ext.equals("java") || ext.equals("kt") || ext.equals("c") || ext.equals("cpp")
+                        || ext.equals("h") || ext.equals("log") || ext.equals("sql") || ext.equals("ini") || ext.equals("yaml") || ext.equals("yml");
             case ARCHIVES:
                 return mime.contains("zip") || mime.contains("rar") || ext.equals("zip") || ext.equals("rar") || ext.equals("7z") || ext.equals("tar") || ext.equals("gz") || ext.equals("apk") || ext.equals("xapk") || ext.equals("fgenc") || ext.equals("enc");
             case OTHERS:
@@ -614,9 +1035,12 @@ public class FileBrowserViewModel extends AndroidViewModel {
             if (o1.isDirectory() && !o2.isDirectory()) return -1;
             if (!o1.isDirectory() && o2.isDirectory()) return 1;
 
+            String n1 = o1.getName() != null ? o1.getName() : "";
+            String n2 = o2.getName() != null ? o2.getName() : "";
+
             switch (sortOption) {
                 case NAME_DESC:
-                    return o2.getName().compareToIgnoreCase(o1.getName());
+                    return n2.compareToIgnoreCase(n1);
                 case SIZE_ASC:
                     return Long.compare(o1.getSize(), o2.getSize());
                 case SIZE_DESC:
@@ -629,7 +1053,7 @@ public class FileBrowserViewModel extends AndroidViewModel {
                     return o1.getExtension().compareToIgnoreCase(o2.getExtension());
                 case NAME_ASC:
                 default:
-                    return o1.getName().compareToIgnoreCase(o2.getName());
+                    return n1.compareToIgnoreCase(n2);
             }
         };
     }

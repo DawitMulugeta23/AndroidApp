@@ -5,17 +5,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.webkit.MimeTypeMap;
 
 import androidx.documentfile.provider.DocumentFile;
 
 import com.fileguard.app.models.FileItem;
 import com.fileguard.app.models.FileMetadata;
-import com.fileguard.app.storage.ContentUriHelper;
 import com.fileguard.app.storage.StorageStatsHelper;
 import com.fileguard.app.utils.AppLogger;
 
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
@@ -33,13 +33,29 @@ public class FileOperationService {
     public static boolean openFile(Context context, FileItem fileItem) {
         if (context == null || fileItem == null || fileItem.getUri() == null) return false;
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            String mimeType = fileItem.getMimeType();
-            if (mimeType == null || mimeType.isEmpty() || "*/*".equals(mimeType)) {
-                mimeType = getMimeTypeFromExtension(fileItem.getExtension());
+            Uri uri = fileItem.getUri();
+            if ("file".equalsIgnoreCase(uri.getScheme()) && uri.getPath() != null) {
+                File file = new File(uri.getPath());
+                if (!file.exists()) return false;
+                uri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        context.getPackageName() + ".fileprovider",
+                        file
+                );
             }
 
-            intent.setDataAndType(fileItem.getUri(), mimeType);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            String mimeType = fileItem.getMimeType();
+            if (mimeType == null || mimeType.isEmpty() || "*/*".equals(mimeType) || "application/octet-stream".equals(mimeType)) {
+                String inferred = getMimeTypeFromExtension(fileItem.getExtension());
+                if (!inferred.isEmpty()) {
+                    mimeType = inferred;
+                } else if (mimeType == null || mimeType.isEmpty()) {
+                    mimeType = "*/*";
+                }
+            }
+
+            intent.setDataAndType(uri, mimeType);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
@@ -104,10 +120,19 @@ public class FileOperationService {
 
     public static boolean renameFile(Context context, Uri targetUri, String newName) {
         if (context == null || targetUri == null || newName == null || newName.trim().isEmpty()) return false;
+        String cleanName = newName.trim();
         try {
+            if ("file".equalsIgnoreCase(targetUri.getScheme()) && targetUri.getPath() != null) {
+                File source = new File(targetUri.getPath());
+                File parent = source.getParentFile();
+                if (!source.exists() || parent == null) return false;
+                File dest = new File(parent, cleanName);
+                if (dest.exists()) return false;
+                return source.renameTo(dest);
+            }
             DocumentFile documentFile = DocumentFile.fromSingleUri(context, targetUri);
             if (documentFile != null && documentFile.exists()) {
-                return documentFile.renameTo(newName.trim());
+                return documentFile.renameTo(cleanName);
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error renaming file", e);
@@ -118,6 +143,10 @@ public class FileOperationService {
     public static boolean deleteFile(Context context, Uri targetUri) {
         if (context == null || targetUri == null) return false;
         try {
+            if ("file".equalsIgnoreCase(targetUri.getScheme()) && targetUri.getPath() != null) {
+                File target = new File(targetUri.getPath());
+                return deleteFileRecursively(target);
+            }
             DocumentFile documentFile = DocumentFile.fromSingleUri(context, targetUri);
             if (documentFile != null && documentFile.exists()) {
                 return documentFile.delete();
@@ -130,12 +159,43 @@ public class FileOperationService {
         }
     }
 
+    private static boolean deleteFileRecursively(File target) {
+        if (target == null || !target.exists()) return false;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    if (!deleteFileRecursively(child)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return target.delete();
+    }
+
     public static Uri createFolder(Context context, Uri parentDirUri, String folderName) {
         if (context == null || parentDirUri == null || folderName == null || folderName.trim().isEmpty()) return null;
+        String cleanName = folderName.trim();
         try {
+            if ("file".equalsIgnoreCase(parentDirUri.getScheme()) && parentDirUri.getPath() != null) {
+                File parent = new File(parentDirUri.getPath());
+                if (!parent.exists() || !parent.isDirectory()) return null;
+                File newDir = new File(parent, cleanName);
+                if (newDir.exists()) return null;
+                return newDir.mkdir() ? Uri.fromFile(newDir) : null;
+            }
+            if (DocumentsContract.isDocumentUri(context, parentDirUri)) {
+                return DocumentsContract.createDocument(
+                        context.getContentResolver(),
+                        parentDirUri,
+                        DocumentsContract.Document.MIME_TYPE_DIR,
+                        cleanName
+                );
+            }
             DocumentFile parentDir = DocumentFile.fromTreeUri(context, parentDirUri);
             if (parentDir != null && parentDir.canWrite()) {
-                DocumentFile newDir = parentDir.createDirectory(folderName.trim());
+                DocumentFile newDir = parentDir.createDirectory(cleanName);
                 if (newDir != null) return newDir.getUri();
             }
         } catch (Exception e) {

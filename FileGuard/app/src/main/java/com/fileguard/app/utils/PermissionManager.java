@@ -44,6 +44,17 @@ public class PermissionManager {
         return false;
     }
 
+    /**
+     * Returns true when the app has full direct filesystem access (MANAGE_EXTERNAL_STORAGE on
+     * Android 11+) or legacy storage permissions on older Android versions.
+     */
+    public static boolean hasFullFileAccess(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return Environment.isExternalStorageManager();
+        }
+        return hasStoragePermissions(context);
+    }
+
     public static boolean hasStoragePermissions(Context context) {
         if (context == null) return false;
         

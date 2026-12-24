@@ -47,4 +47,34 @@ public class StorageDeviceDetectorTest {
         assertEquals("SD Card", StorageDeviceDetector.StorageDeviceType.SD_CARD.getLabel());
         assertEquals("USB OTG Drive", StorageDeviceDetector.StorageDeviceType.USB_OTG.getLabel());
     }
+
+    @Test
+    public void testExtractVolumeRootPath() {
+        assertEquals(
+                "/storage/ABCD-1234",
+                StorageDeviceDetector.extractVolumeRootPath("/storage/ABCD-1234/Android/data/com.fileguard.app/files")
+        );
+        assertEquals(
+                "/storage/emulated/0",
+                StorageDeviceDetector.extractVolumeRootPath("/storage/emulated/0/Android/obb/com.fileguard.app")
+        );
+        org.junit.Assert.assertNull(StorageDeviceDetector.extractVolumeRootPath("/storage/ABCD-1234/DCIM"));
+        org.junit.Assert.assertNull(StorageDeviceDetector.extractVolumeRootPath(""));
+    }
+
+    @Test
+    public void testIsVolumeStateMountedIncludesReadOnly() {
+        assertTrue(StorageDeviceDetector.isVolumeStateMounted("mounted"));
+        assertTrue(StorageDeviceDetector.isVolumeStateMounted("mounted_ro"));
+        org.junit.Assert.assertFalse(StorageDeviceDetector.isVolumeStateMounted("unmounted"));
+        org.junit.Assert.assertFalse(StorageDeviceDetector.isVolumeStateMounted("removed"));
+    }
+
+    @Test
+    public void testClassifyExternalVolume() {
+        assertEquals(StorageDeviceDetector.StorageDeviceType.USB_OTG, StorageDeviceDetector.classifyExternalVolume("SanDisk USB Drive"));
+        assertEquals(StorageDeviceDetector.StorageDeviceType.USB_OTG, StorageDeviceDetector.classifyExternalVolume("OTG Storage"));
+        assertEquals(StorageDeviceDetector.StorageDeviceType.SD_CARD, StorageDeviceDetector.classifyExternalVolume("SD card"));
+        assertEquals(StorageDeviceDetector.StorageDeviceType.SD_CARD, StorageDeviceDetector.classifyExternalVolume(null));
+    }
 }

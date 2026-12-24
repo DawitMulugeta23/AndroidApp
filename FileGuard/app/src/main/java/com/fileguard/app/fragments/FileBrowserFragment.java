@@ -45,9 +45,11 @@ import com.fileguard.app.security.fileencryption.CryptoOperationMode;
 import com.fileguard.app.services.FileOperationService;
 import com.fileguard.app.storage.StorageAccessManager;
 import com.fileguard.app.storage.StorageDeviceDetector;
+import com.fileguard.app.utils.PermissionManager;
 import com.fileguard.app.viewmodels.FileBrowserViewModel;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
@@ -98,6 +100,12 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
 
     private LinearLayout layoutBreadcrumbs;
     private HorizontalScrollView scrollBreadcrumbs;
+    private LinearLayout layoutStorageVolumes;
+
+    private View layoutPermissionBanner;
+    private TextView tvPermissionBannerText;
+    private MaterialButton btnGrantAllFiles;
+    private MaterialButton btnBannerSaf;
 
     private View layoutPickerBar;
     private TextView tvPickerTitle;
@@ -107,6 +115,11 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
 
     private FavoriteRepositoryImpl favoriteRepository;
     private RecentFilesRepositoryImpl recentFilesRepository;
+    private boolean lastKnownFullAccess = false;
+    private boolean updatingFilterChips = false;
+    private ChipGroup chipGroupFilters;
+    private EditText etSearchInput;
+    private String lastDisplayedDirKey = "";
 
     private final ActivityResultLauncher<Intent> openTreeLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -116,7 +129,8 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                     if (treeUri != null && getContext() != null) {
                         StorageAccessManager storageManager = new StorageAccessManager(getContext());
                         storageManager.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                        viewModel.loadTreeFolder(treeUri);
+                        viewModel.openTreeRoot(treeUri);
+                        renderStorageVolumeChips();
                     }
                 }
             }
@@ -191,13 +205,17 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             }
         });
 
+        lastKnownFullAccess = getContext() != null && PermissionManager.hasFullFileAccess(getContext());
+        renderStorageVolumeChips();
+        updatePermissionBanner(null);
+
         Bundle args = getArguments();
         if (args != null && args.containsKey(ARG_INITIAL_DIR)) {
             String path = args.getString(ARG_INITIAL_DIR);
             if (path != null && !path.isEmpty()) {
                 File dir = new File(path);
-                if (dir.exists() && dir.isDirectory() && dir.canRead()) {
-                    viewModel.loadDirectory(dir);
+                if (dir.exists() && dir.isDirectory()) {
+                    viewModel.loadDirectoryAsVolume(dir);
                 } else {
                     Toast.makeText(getContext(), "Requested folder is unavailable. Opening Internal Storage.", Toast.LENGTH_SHORT).show();
                     viewModel.loadDefaultMediaFiles();
@@ -207,6 +225,20 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             }
         } else {
             viewModel.loadDefaultMediaFiles();
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getContext() == null || viewModel == null) return;
+        boolean currentFullAccess = PermissionManager.hasFullFileAccess(getContext());
+        renderStorageVolumeChips();
+        if (currentFullAccess != lastKnownFullAccess) {
+            lastKnownFullAccess = currentFullAccess;
+            viewModel.reloadCurrentFolder();
+        } else {
+            updatePermissionBanner(viewModel.getRestrictionState().getValue());
         }
     }
 
@@ -255,6 +287,12 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         fabCreateFolder = view.findViewById(R.id.fab_create_folder);
         layoutBreadcrumbs = view.findViewById(R.id.layout_breadcrumbs);
         scrollBreadcrumbs = view.findViewById(R.id.scroll_breadcrumbs);
+        layoutStorageVolumes = view.findViewById(R.id.layout_storage_volumes);
+
+        layoutPermissionBanner = view.findViewById(R.id.layout_permission_banner);
+        tvPermissionBannerText = view.findViewById(R.id.tv_permission_banner_text);
+        btnGrantAllFiles = view.findViewById(R.id.btn_grant_all_files);
+        btnBannerSaf = view.findViewById(R.id.btn_banner_saf);
 
         layoutPickerBar = view.findViewById(R.id.layout_picker_bar);
         tvPickerTitle = view.findViewById(R.id.tv_picker_title);
@@ -272,7 +310,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             } else {
                 layoutEmpty.setOnClickListener(v -> launchOpenTree());
                 if (tvSub != null) {
-                    tvSub.setText("No files found or restricted. Tap here to select a storage folder via System File Picker.");
+                    tvSub.setText("This folder is empty. Tap here to open a folder via System File Picker.");
                 }
             }
         }
@@ -393,14 +431,23 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
 
         if (swipeRefresh != null) {
             swipeRefresh.setOnRefreshListener(() -> {
+                renderStorageVolumeChips();
                 viewModel.reloadCurrentFolder();
-                swipeRefresh.setRefreshing(false);
             });
         }
 
-        ChipGroup filterChips = view.findViewById(R.id.chip_group_filters);
-        if (filterChips != null && !isSelectionMode()) {
-            filterChips.setOnCheckedChangeListener((group, checkedId) -> {
+        if (btnGrantAllFiles != null) {
+            btnGrantAllFiles.setOnClickListener(v -> promptAllFilesAccess());
+        }
+
+        if (btnBannerSaf != null) {
+            btnBannerSaf.setOnClickListener(v -> launchOpenTree());
+        }
+
+        chipGroupFilters = view.findViewById(R.id.chip_group_filters);
+        if (chipGroupFilters != null && !isSelectionMode()) {
+            chipGroupFilters.setOnCheckedChangeListener((group, checkedId) -> {
+                if (updatingFilterChips) return;
                 if (checkedId == R.id.chip_filter_folders) viewModel.setFilter(FileFilter.FOLDERS);
                 else if (checkedId == R.id.chip_filter_images) viewModel.setFilter(FileFilter.IMAGES);
                 else if (checkedId == R.id.chip_filter_videos) viewModel.setFilter(FileFilter.VIDEOS);
@@ -410,9 +457,9 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             });
         }
 
-        EditText etSearch = view.findViewById(R.id.et_search_input);
-        if (etSearch != null) {
-            etSearch.addTextChangedListener(new TextWatcher() {
+        etSearchInput = view.findViewById(R.id.et_search_input);
+        if (etSearchInput != null) {
+            etSearchInput.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                     viewModel.setSearchQuery(s != null ? s.toString() : "");
@@ -435,7 +482,26 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     private void observeViewModel() {
         viewModel.getFiles().observe(getViewLifecycleOwner(), list -> {
             fileAdapter.setItems(list);
+            updateToolbarSubtitleWithCount(list != null ? list.size() : 0);
             updateLoadingAndEmptyState();
+        });
+
+        viewModel.getCurrentFilter().observe(getViewLifecycleOwner(), filter -> {
+            if (chipGroupFilters == null || filter == null || isSelectionMode()) return;
+            int targetId;
+            switch (filter) {
+                case FOLDERS: targetId = R.id.chip_filter_folders; break;
+                case IMAGES: targetId = R.id.chip_filter_images; break;
+                case VIDEOS: targetId = R.id.chip_filter_videos; break;
+                case DOCUMENTS: targetId = R.id.chip_filter_documents; break;
+                case AUDIO: targetId = R.id.chip_filter_audio; break;
+                default: targetId = R.id.chip_filter_all; break;
+            }
+            if (chipGroupFilters.getCheckedChipId() != targetId) {
+                updatingFilterChips = true;
+                chipGroupFilters.check(targetId);
+                updatingFilterChips = false;
+            }
         });
 
         viewModel.getCurrentFolderName().observe(getViewLifecycleOwner(), name -> {
@@ -456,9 +522,14 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         });
 
         viewModel.getCurrentFolderUri().observe(getViewLifecycleOwner(), uri -> {
-            if (toolbar != null && uri != null && uri.getPath() != null) {
-                toolbar.setSubtitle(uri.getPath());
+            String key = uri != null ? uri.toString() : "";
+            if (!key.equals(lastDisplayedDirKey)) {
+                lastDisplayedDirKey = key;
+                if (rvFiles != null) rvFiles.scrollToPosition(0);
+                if (etSearchInput != null) etSearchInput.clearFocus();
             }
+            List<FileItem> current = viewModel.getFiles().getValue();
+            updateToolbarSubtitleWithCount(current != null ? current.size() : 0);
             if (browserMode == FileBrowserMode.DESTINATION_FOLDER_SELECTION) {
                 updateDestinationPickerBar();
             }
@@ -471,7 +542,17 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             }
         });
 
+        viewModel.getSafBreadcrumbVersion().observe(getViewLifecycleOwner(), v -> renderBreadcrumbs());
+
+        viewModel.getRestrictionState().observe(getViewLifecycleOwner(), state -> {
+            updatePermissionBanner(state);
+            updateLoadingAndEmptyState();
+        });
+
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
+            if (swipeRefresh != null && !Boolean.TRUE.equals(loading)) {
+                swipeRefresh.setRefreshing(false);
+            }
             updateLoadingAndEmptyState();
         });
 
@@ -522,6 +603,108 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         });
     }
 
+    private void updatePermissionBanner(@Nullable String restrictionState) {
+        if (layoutPermissionBanner == null || getContext() == null) return;
+        boolean hasFullAccess = PermissionManager.hasFullFileAccess(getContext());
+
+        if (FileBrowserViewModel.RESTRICTION_ANDROID_RESTRICTED_DIR.equals(restrictionState)) {
+            layoutPermissionBanner.setVisibility(View.VISIBLE);
+            if (tvPermissionBannerText != null) {
+                tvPermissionBannerText.setText("Android restricts direct access to Android/data and Android/obb folders. Use Open Picker to select a permitted subfolder.");
+            }
+            if (btnGrantAllFiles != null) btnGrantAllFiles.setVisibility(View.GONE);
+            if (btnBannerSaf != null) btnBannerSaf.setVisibility(isSelectionMode() ? View.GONE : View.VISIBLE);
+        } else if (!hasFullAccess || FileBrowserViewModel.RESTRICTION_ALL_FILES_PERMISSION.equals(restrictionState)) {
+            layoutPermissionBanner.setVisibility(View.VISIBLE);
+            if (tvPermissionBannerText != null) {
+                tvPermissionBannerText.setText("All Files Access is required on Android 11+ to display all folders and non-media files in Internal Storage and SD Card.");
+            }
+            if (btnGrantAllFiles != null) btnGrantAllFiles.setVisibility(View.VISIBLE);
+            if (btnBannerSaf != null) btnBannerSaf.setVisibility(isSelectionMode() ? View.GONE : View.VISIBLE);
+        } else if (FileBrowserViewModel.RESTRICTION_UNREADABLE.equals(restrictionState)) {
+            layoutPermissionBanner.setVisibility(View.VISIBLE);
+            if (tvPermissionBannerText != null) {
+                tvPermissionBannerText.setText("This location is restricted or read-protected by the system. You can try opening it via the System Folder Picker.");
+            }
+            if (btnGrantAllFiles != null) btnGrantAllFiles.setVisibility(View.GONE);
+            if (btnBannerSaf != null) btnBannerSaf.setVisibility(isSelectionMode() ? View.GONE : View.VISIBLE);
+        } else {
+            layoutPermissionBanner.setVisibility(View.GONE);
+        }
+    }
+
+    private void promptAllFilesAccess() {
+        if (getContext() == null) return;
+        Intent intent = PermissionManager.getManageExternalStorageIntent(getContext());
+        if (intent != null) {
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(getContext(), "Unable to open All Files Access settings.", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void renderStorageVolumeChips() {
+        if (layoutStorageVolumes == null || getContext() == null || viewModel == null) return;
+        layoutStorageVolumes.removeAllViews();
+
+        List<StorageDeviceDetector.StorageDeviceRecord> volumes = viewModel.getAvailableStorageVolumes();
+        for (StorageDeviceDetector.StorageDeviceRecord vol : volumes) {
+            Chip chip = new Chip(getContext());
+            String label = vol.getVolumeName();
+            if (!vol.isMounted()) {
+                label += " (Unavailable)";
+            } else if (vol.getDeviceType() == StorageDeviceDetector.StorageDeviceType.SD_CARD && !label.toLowerCase().contains("sd")) {
+                label = "SD Card: " + label;
+            }
+            chip.setText(label);
+            chip.setChipIconResource(R.drawable.ic_storage);
+            chip.setCheckable(false);
+            chip.setClickable(true);
+            chip.setEnsureMinTouchTargetSize(false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            lp.setMarginEnd(12);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                if (vol.isMounted() && vol.getMountPath().isEmpty() && !isSelectionMode()) {
+                    launchOpenTree();
+                } else {
+                    viewModel.switchStorageVolume(vol);
+                }
+            });
+            layoutStorageVolumes.addView(chip);
+        }
+
+        // Also expose persisted SAF tree grants (e.g., SD card root granted via System Folder Picker)
+        List<Uri> safTrees = viewModel.getPersistedSafTrees();
+        for (Uri treeUri : safTrees) {
+            Chip chip = new Chip(getContext());
+            String label = "SAF";
+            try {
+                String docId = android.provider.DocumentsContract.getTreeDocumentId(treeUri);
+                label = FileBrowserViewModel.formatTreeDocIdLabel(docId);
+            } catch (Exception ignored) {
+            }
+            chip.setText(label + " (SAF)");
+            chip.setChipIconResource(R.drawable.ic_folder);
+            chip.setCheckable(false);
+            chip.setClickable(true);
+            chip.setEnsureMinTouchTargetSize(false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            lp.setMarginEnd(12);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> viewModel.openTreeRoot(treeUri));
+            layoutStorageVolumes.addView(chip);
+        }
+    }
+
     private void updateLoadingAndEmptyState() {
         boolean loading = Boolean.TRUE.equals(viewModel.getIsLoading().getValue());
         List<FileItem> list = viewModel.getFiles().getValue();
@@ -532,6 +715,26 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         }
         if (layoutEmpty != null) {
             layoutEmpty.setVisibility((!loading && isEmpty) ? View.VISIBLE : View.GONE);
+            if (!loading && isEmpty) {
+                TextView tvTitle = layoutEmpty.findViewById(R.id.tv_empty_title);
+                TextView tvSub = layoutEmpty.findViewById(R.id.tv_empty_subtitle);
+                String restriction = viewModel.getRestrictionState().getValue();
+                if (FileBrowserViewModel.RESTRICTION_ALL_FILES_PERMISSION.equals(restriction)) {
+                    if (tvTitle != null) tvTitle.setText("All Files Access Needed");
+                    if (tvSub != null) tvSub.setText("Tap 'Grant Access' above to show all folders and files in Internal Storage and SD Card.");
+                } else if (FileBrowserViewModel.RESTRICTION_ANDROID_RESTRICTED_DIR.equals(restriction)) {
+                    if (tvTitle != null) tvTitle.setText("Restricted by Android");
+                    if (tvSub != null) tvSub.setText("Direct access to Android/data and Android/obb is blocked on Android 11+.");
+                } else if (FileBrowserViewModel.RESTRICTION_UNREADABLE.equals(restriction)) {
+                    if (tvTitle != null) tvTitle.setText("Access Restricted");
+                    if (tvSub != null) tvSub.setText("Unable to read this location directly. Tap here to select it via System File Picker.");
+                } else {
+                    if (tvTitle != null) tvTitle.setText("Folder is Empty");
+                    if (tvSub != null) tvSub.setText(isSelectionMode()
+                            ? "This folder has no items."
+                            : "No files or folders here yet. Tap here to open another folder via System File Picker.");
+                }
+            }
         }
     }
 
@@ -539,13 +742,49 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         if (layoutBreadcrumbs == null || getContext() == null) return;
         layoutBreadcrumbs.removeAllViews();
 
+        if (viewModel.isSafMode()) {
+            List<FileBrowserViewModel.SafBreadcrumb> safCrumbs = viewModel.getSafBreadcrumbs();
+            for (int i = 0; i < safCrumbs.size(); i++) {
+                final int index = i;
+                FileBrowserViewModel.SafBreadcrumb crumb = safCrumbs.get(i);
+                if (i > 0) {
+                    TextView sep = new TextView(getContext());
+                    sep.setText(" > ");
+                    sep.setTextColor(ContextCompat.getColor(getContext(), R.color.text_muted));
+                    sep.setTextSize(12f);
+                    layoutBreadcrumbs.addView(sep);
+                }
+
+                TextView tvCrumb = new TextView(getContext());
+                tvCrumb.setText(crumb.getDisplayName());
+                boolean isLast = (i == safCrumbs.size() - 1);
+                tvCrumb.setTextColor(ContextCompat.getColor(
+                        getContext(),
+                        isLast ? R.color.accent_primary : R.color.text_secondary
+                ));
+                tvCrumb.setTextSize(13f);
+                tvCrumb.setPadding(8, 12, 8, 12);
+                if (isLast) {
+                    tvCrumb.setTypeface(null, android.graphics.Typeface.BOLD);
+                } else {
+                    tvCrumb.setOnClickListener(v -> viewModel.navigateToSafBreadcrumb(index));
+                }
+                layoutBreadcrumbs.addView(tvCrumb);
+            }
+            if (scrollBreadcrumbs != null) {
+                scrollBreadcrumbs.post(() -> scrollBreadcrumbs.fullScroll(View.FOCUS_RIGHT));
+            }
+            return;
+        }
+
         List<File> crumbs = viewModel.getBreadcrumbs();
         File root = viewModel.getRootDirectory();
 
         for (int i = 0; i < crumbs.size(); i++) {
             final File crumb = crumbs.get(i);
             String label;
-            if (root != null && crumb.equals(root)) {
+            if (root != null && StorageDeviceDetector.canonicalPathOrRaw(crumb)
+                    .equals(StorageDeviceDetector.canonicalPathOrRaw(root))) {
                 label = viewModel.getCurrentVolumeLabel();
             } else {
                 label = crumb.getName().isEmpty() ? "/" : crumb.getName();
@@ -618,7 +857,14 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
 
         new MaterialAlertDialogBuilder(getContext())
                 .setTitle("Select Storage Location")
-                .setItems(labels, (dialog, which) -> viewModel.switchStorageVolume(volumes.get(which)))
+                .setItems(labels, (dialog, which) -> {
+                    StorageDeviceDetector.StorageDeviceRecord selected = volumes.get(which);
+                    if (selected.isMounted() && selected.getMountPath().isEmpty() && !isSelectionMode()) {
+                        launchOpenTree();
+                    } else {
+                        viewModel.switchStorageVolume(selected);
+                    }
+                })
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show();
     }
@@ -710,9 +956,39 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         getParentFragmentManager().popBackStack();
     }
 
+    private void updateToolbarSubtitleWithCount(int count) {
+        if (toolbar == null) return;
+        Uri uri = viewModel != null ? viewModel.getCurrentFolderUri().getValue() : null;
+        String base;
+        if (uri != null && uri.getPath() != null && "file".equalsIgnoreCase(uri.getScheme())) {
+            base = uri.getPath();
+        } else if (viewModel != null && viewModel.getCurrentFolderName().getValue() != null) {
+            base = viewModel.getCurrentFolderName().getValue();
+        } else {
+            base = "";
+        }
+        String suffix = count == 1 ? "1 item" : count + " items";
+        if (base.isEmpty()) {
+            toolbar.setSubtitle(suffix);
+        } else {
+            toolbar.setSubtitle(base + " • " + suffix);
+        }
+    }
+
     private void launchOpenTree() {
         if (isSelectionMode()) return;
-        Intent intent = StorageAccessManager.createOpenDocumentTreeIntent();
+        Uri initialUri = null;
+        File currentDir = viewModel != null ? viewModel.getCurrentDirectory().getValue() : null;
+        if (currentDir != null) {
+            String path = StorageDeviceDetector.canonicalPathOrRaw(currentDir).replace('\\', '/');
+            int androidIdx = path.indexOf("/Android/");
+            if (androidIdx >= 0) {
+                String rel = path.substring(androidIdx + 1); // e.g. Android/data
+                initialUri = Uri.parse("content://com.android.externalstorage.documents/document/"
+                        + Uri.encode("primary:" + rel));
+            }
+        }
+        Intent intent = StorageAccessManager.createOpenDocumentTreeIntent(initialUri);
         openTreeLauncher.launch(intent);
     }
 
@@ -762,7 +1038,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 && (item.getUri() == null || "file".equalsIgnoreCase(item.getUri().getScheme()))) {
             viewModel.loadDirectory(new File(item.getPath()));
         } else if (item.getUri() != null) {
-            viewModel.loadTreeFolder(item.getUri());
+            viewModel.loadTreeSubfolder(item.getUri(), item.getName());
         }
     }
 
@@ -796,7 +1072,9 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         PopupMenu popup = new PopupMenu(getContext(), anchorView);
         popup.getMenu().add("Open");
         popup.getMenu().add("Details");
-        popup.getMenu().add(favoriteRepository.isFavorite(item.getUri().toString()) ? "Remove Favorite" : "Add to Favorites");
+        if (item.getUri() != null) {
+            popup.getMenu().add(favoriteRepository.isFavorite(item.getUri().toString()) ? "Remove Favorite" : "Add to Favorites");
+        }
         popup.getMenu().add("Rename");
         if (!item.isDirectory()) {
             popup.getMenu().add("Encrypt File");
@@ -917,7 +1195,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                         Uri newFolder = FileOperationService.createFolder(getContext(), currentSafUri, folderName);
                         if (newFolder != null) {
                             Toast.makeText(getContext(), "Folder created successfully", Toast.LENGTH_SHORT).show();
-                            viewModel.loadTreeFolder(currentSafUri);
+                            viewModel.reloadCurrentFolder();
                         } else {
                             Toast.makeText(getContext(), "Failed to create folder", Toast.LENGTH_SHORT).show();
                         }
