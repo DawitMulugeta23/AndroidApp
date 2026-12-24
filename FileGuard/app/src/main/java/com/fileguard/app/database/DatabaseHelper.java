@@ -16,6 +16,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static DatabaseHelper instance;
 
     private final DatabaseMigrationHandler migrationHandler;
+    private boolean schemaVerified = false;
 
     private DatabaseHelper(Context context) {
         super(context.getApplicationContext(), DatabaseContract.DATABASE_NAME, null, DatabaseContract.DATABASE_VERSION);
@@ -76,6 +77,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL(DatabaseContract.OperationCheckpointsTable.CREATE_TABLE_SQL);
             db.execSQL(DatabaseContract.StorageDeviceHistoryTable.CREATE_TABLE_SQL);
             db.setTransactionSuccessful();
+            schemaVerified = true;
             AppLogger.i(TAG, "All 14 FileGuard database tables created successfully.");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error creating database tables", e);
@@ -88,6 +90,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         AppLogger.i(TAG, "Upgrading database version from " + oldVersion + " to " + newVersion);
         migrationHandler.handleMigration(db, oldVersion, newVersion);
+        schemaVerified = true;
     }
 
     @Override
@@ -99,10 +102,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     @Override
     public void onOpen(SQLiteDatabase db) {
         super.onOpen(db);
-        try {
-            db.execSQL(DatabaseContract.StorageDeviceHistoryTable.CREATE_TABLE_SQL);
-        } catch (Exception e) {
-            AppLogger.w(TAG, "Unable to verify storage_device_history table: " + e.getMessage());
+        if (!db.isReadOnly() && !schemaVerified) {
+            migrationHandler.ensureSchemaComplete(db);
+            schemaVerified = true;
         }
     }
 }
