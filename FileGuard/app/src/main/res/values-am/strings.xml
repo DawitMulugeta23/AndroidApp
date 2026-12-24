@@ -168,6 +168,24 @@
     <string name="desc_error_state">ፍቃዶችን ያረጋግጡ እና እንደገና ይሞክሩ።</string>
     <string name="loading_text">በመጫን ላይ&#8230;</string>
 
+    <!-- Recycle Bin -->
+    <string name="recycle_cat_folders">አቃፊዎች</string>
+    <string name="recycle_cat_images">ምስሎች</string>
+    <string name="recycle_cat_videos">ቪዲዮዎች</string>
+    <string name="recycle_cat_documents">ሰነዶች</string>
+    <string name="recycle_cat_audio">ድምጾች</string>
+    <string name="recycle_remove_all">ሁሉንም አስወግድ</string>
+    <string name="recycle_remove_folders">አቃፊዎችን አስወግድ</string>
+    <string name="recycle_remove_images">ምስሎችን አስወግድ</string>
+    <string name="recycle_remove_videos">ቪዲዮዎችን አስወግድ</string>
+    <string name="recycle_remove_documents">ሰነዶችን አስወግድ</string>
+    <string name="recycle_remove_audio">ድምጾችን አስወግድ</string>
+    <string name="recycle_restore">መልስ</string>
+    <string name="recycle_delete_permanently">በቋሚነት ሰርዝ</string>
+    <string name="recycle_confirm_delete_title">በቋሚነት ይሰረዝ?</string>
+    <string name="recycle_empty_title">የቆሻሻ መጣያው ባዶ ነው</string>
+    <string name="recycle_empty_subtitle">ወደ ቆሻሻ መጣያ የተዛወሩ ፋይሎች እዚህ ይታያሉ።</string>
+
     <!-- Accessibility Content Descriptions -->
     <string name="cd_notifications">ማሳወቂያዎች</string>
     <string name="cd_warning_icon">ማስጠንቀቂያ</string>

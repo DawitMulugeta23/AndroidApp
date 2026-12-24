@@ -18,6 +18,11 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Service executing verified copy-and-delete Smart Recycle Bin operations.
@@ -28,6 +33,173 @@ public class RecycleBinService {
 
     private static final String TAG = "RecycleBinService";
     private static final int BUFFER_SIZE = 64 * 1024;
+
+    public enum RecycleCategory {
+        ALL,
+        FOLDERS,
+        IMAGES,
+        VIDEOS,
+        DOCUMENTS,
+        AUDIO,
+        OTHER
+    }
+
+    private static final Set<String> IMAGE_EXTENSIONS = new HashSet<>(Arrays.asList(
+            "jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "svg", "tif", "tiff", "raw", "dng"
+    ));
+    private static final Set<String> VIDEO_EXTENSIONS = new HashSet<>(Arrays.asList(
+            "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "3gp", "m4v", "mpg", "mpeg", "ts"
+    ));
+    private static final Set<String> DOCUMENT_EXTENSIONS = new HashSet<>(Arrays.asList(
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv",
+            "odt", "ods", "odp", "md", "json", "xml", "html", "htm", "epub"
+    ));
+    private static final Set<String> AUDIO_EXTENSIONS = new HashSet<>(Arrays.asList(
+            "mp3", "wav", "flac", "aac", "ogg", "opus", "m4a", "wma", "amr", "mid", "midi"
+    ));
+
+    public static final class RecycleTarget {
+        private final long id;
+        private final String recoverableRef;
+        private final String filename;
+        private final long fileSize;
+
+        public RecycleTarget(long id, String recoverableRef, String filename, long fileSize) {
+            this.id = id;
+            this.recoverableRef = recoverableRef;
+            this.filename = filename;
+            this.fileSize = fileSize;
+        }
+
+        public long getId() { return id; }
+        public String getRecoverableRef() { return recoverableRef; }
+        public String getFilename() { return filename; }
+        public long getFileSize() { return fileSize; }
+    }
+
+    public static final class PermanentDeleteResult {
+        private final int deletedCount;
+        private final int failedCount;
+        private final long freedBytes;
+        private final String firstError;
+
+        public PermanentDeleteResult(int deletedCount, int failedCount, long freedBytes, String firstError) {
+            this.deletedCount = deletedCount;
+            this.failedCount = failedCount;
+            this.freedBytes = freedBytes;
+            this.firstError = firstError != null ? firstError : "";
+        }
+
+        public int getDeletedCount() { return deletedCount; }
+        public int getFailedCount() { return failedCount; }
+        public long getFreedBytes() { return freedBytes; }
+        public String getFirstError() { return firstError; }
+    }
+
+    public static RecycleCategory classifyItem(String filename, String recoverableRef) {
+        if (recoverableRef != null && !recoverableRef.isEmpty()) {
+            File target = new File(recoverableRef);
+            if (target.exists() && target.isDirectory()) {
+                return RecycleCategory.FOLDERS;
+            }
+        }
+        String ext = extractExtension(filename);
+        if (IMAGE_EXTENSIONS.contains(ext)) return RecycleCategory.IMAGES;
+        if (VIDEO_EXTENSIONS.contains(ext)) return RecycleCategory.VIDEOS;
+        if (DOCUMENT_EXTENSIONS.contains(ext)) return RecycleCategory.DOCUMENTS;
+        if (AUDIO_EXTENSIONS.contains(ext)) return RecycleCategory.AUDIO;
+        return RecycleCategory.OTHER;
+    }
+
+    public static boolean matchesCategory(String filename, String recoverableRef, RecycleCategory filter) {
+        if (filter == null || filter == RecycleCategory.ALL) return true;
+        return classifyItem(filename, recoverableRef) == filter;
+    }
+
+    /**
+     * Permanently deletes a file or directory recursively.
+     * Returns true if the target no longer exists on disk after deletion.
+     */
+    public static boolean deletePathRecursively(File target) {
+        if (target == null) return false;
+        if (!target.exists()) return true;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    if (!deletePathRecursively(child)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return target.delete() || !target.exists();
+    }
+
+    /**
+     * Permanently deletes the provided recycled items from disk and removes their DB records
+     * only when disk removal succeeds (or the file is already absent).
+     */
+    public static PermanentDeleteResult permanentlyDelete(Context context, List<RecycleTarget> targets) {
+        if (context == null || targets == null || targets.isEmpty()) {
+            return new PermanentDeleteResult(0, 0, 0L, "");
+        }
+
+        int deleted = 0;
+        int failed = 0;
+        long freed = 0L;
+        String firstError = "";
+
+        SQLiteDatabase db;
+        try {
+            db = DatabaseHelper.getInstance(context).getWritableDatabase();
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Unable to open database for permanent deletion", e);
+            return new PermanentDeleteResult(0, targets.size(), 0L,
+                    e.getMessage() != null ? e.getMessage() : "Database error");
+        }
+
+        for (RecycleTarget target : targets) {
+            if (target == null) continue;
+            try {
+                boolean diskRemoved = true;
+                if (target.getRecoverableRef() != null && !target.getRecoverableRef().isEmpty()) {
+                    File f = new File(target.getRecoverableRef());
+                    diskRemoved = deletePathRecursively(f);
+                }
+                if (!diskRemoved) {
+                    failed++;
+                    if (firstError.isEmpty()) {
+                        firstError = "Unable to delete " + target.getFilename();
+                    }
+                    continue;
+                }
+
+                db.delete(DatabaseContract.RecycleBinItemsTable.TABLE_NAME,
+                        DatabaseContract.RecycleBinItemsTable.COLUMN_ID + " = ?",
+                        new String[]{String.valueOf(target.getId())});
+                deleted++;
+                freed += Math.max(0L, target.getFileSize());
+            } catch (Exception e) {
+                failed++;
+                if (firstError.isEmpty()) {
+                    firstError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                }
+                AppLogger.e(TAG, "Failed permanently deleting recycle item id=" + target.getId(), e);
+            }
+        }
+
+        return new PermanentDeleteResult(deleted, failed, freed, firstError);
+    }
+
+    private static String extractExtension(String filename) {
+        if (filename == null) return "";
+        int dot = filename.lastIndexOf('.');
+        if (dot >= 0 && dot < filename.length() - 1) {
+            return filename.substring(dot + 1).toLowerCase(Locale.ROOT);
+        }
+        return "";
+    }
 
     public static final class RecycleResult {
         private final boolean success;
