@@ -233,25 +233,17 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
         return item.getPath();
     }
 
-    static FileValidationState validateFileState(Context context, FileItem item) {
+    public static FileValidationState validateFileState(Context context, FileItem item) {
         if (item == null || item.getUri() == null) return FileValidationState.UNAVAILABLE;
         Uri uri = item.getUri();
         String scheme = uri.getScheme();
         try {
             if ("file".equalsIgnoreCase(scheme) && uri.getPath() != null) {
                 File f = new File(uri.getPath());
-                if (isPathOnUnmountedVolume(f)) {
-                    return FileValidationState.UNAVAILABLE;
-                }
-                if (!f.exists() || !f.isFile()) {
-                    return FileValidationState.MISSING_OR_CHANGED;
-                }
-                if (!f.canRead()) {
-                    return FileValidationState.UNAVAILABLE;
-                }
-                return f.length() == item.getSize()
-                        ? FileValidationState.VALID
-                        : FileValidationState.MISSING_OR_CHANGED;
+                boolean volumeMounted = !isPathOnUnmountedVolume(f);
+                boolean isSharedExternal = isSharedExternalPath(context, f);
+                boolean hasAllFilesAccess = hasAllFilesAccess();
+                return validateLocalFileState(f, item.getSize(), hasAllFilesAccess, isSharedExternal, volumeMounted);
             }
 
             if ("content".equalsIgnoreCase(scheme)) {
@@ -265,6 +257,85 @@ public class DuplicateRepositoryImpl implements DuplicateRepository {
             AppLogger.w(TAG, "Unable to validate file state (" + e.getClass().getSimpleName() + "); keeping entry.");
             return FileValidationState.UNAVAILABLE;
         }
+    }
+
+    /**
+     * Pure validation logic for local file:// entries.
+     * When All Files Access is revoked on Android 11+, File.exists() can return false
+     * for ordinary shared-storage files; treat those as UNAVAILABLE rather than missing.
+     */
+    public static FileValidationState validateLocalFileState(File file,
+                                                             long expectedSize,
+                                                             boolean allFilesAccessGranted,
+                                                             boolean isSharedExternalPath,
+                                                             boolean isVolumeMounted) {
+        if (file == null) return FileValidationState.UNAVAILABLE;
+        if (!isVolumeMounted) return FileValidationState.UNAVAILABLE;
+
+        if (!file.exists()) {
+            if (isSharedExternalPath && !allFilesAccessGranted) {
+                return FileValidationState.UNAVAILABLE;
+            }
+            return FileValidationState.MISSING_OR_CHANGED;
+        }
+        if (!file.isFile()) {
+            return FileValidationState.MISSING_OR_CHANGED;
+        }
+        if (!file.canRead()) {
+            return FileValidationState.UNAVAILABLE;
+        }
+        return file.length() == expectedSize
+                ? FileValidationState.VALID
+                : FileValidationState.MISSING_OR_CHANGED;
+    }
+
+    private static boolean hasAllFilesAccess() {
+        try {
+            return Environment.isExternalStorageManager();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean isSharedExternalPath(Context context, File file) {
+        if (file == null) return false;
+        String path = file.getAbsolutePath();
+        if (context != null) {
+            if (isInsideDirectory(path, context.getFilesDir())
+                    || isInsideDirectory(path, context.getCacheDir())) {
+                return false;
+            }
+            try {
+                File[] appExtDirs = context.getExternalFilesDirs(null);
+                if (appExtDirs != null) {
+                    for (File dir : appExtDirs) {
+                        if (isInsideDirectory(path, dir)) return false;
+                    }
+                }
+                File[] appCacheDirs = context.getExternalCacheDirs();
+                if (appCacheDirs != null) {
+                    for (File dir : appCacheDirs) {
+                        if (isInsideDirectory(path, dir)) return false;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            File primary = Environment.getExternalStorageDirectory();
+            if (isInsideDirectory(path, primary)) return true;
+        } catch (Exception ignored) {
+        }
+        return path.startsWith("/storage/") || path.startsWith("/sdcard/");
+    }
+
+    private static boolean isInsideDirectory(String filePath, File dir) {
+        if (filePath == null || dir == null) return false;
+        String dirPath = dir.getAbsolutePath();
+        if (!dirPath.endsWith(File.separator)) {
+            dirPath = dirPath + File.separator;
+        }
+        return filePath.equals(dir.getAbsolutePath()) || filePath.startsWith(dirPath);
     }
 
     private static FileValidationState validateContentUri(Context context, Uri uri, long expectedSize) {

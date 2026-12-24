@@ -5,9 +5,14 @@ import com.fileguard.app.models.DuplicateGroup;
 import com.fileguard.app.models.FileItem;
 import com.fileguard.app.models.ScanHistoryItem;
 import com.fileguard.app.repositories.DuplicateRepositoryImpl;
+import com.fileguard.app.viewmodels.DuplicateViewModel;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +32,9 @@ import static org.junit.Assert.fail;
  * unavailable (inaccessible/unmounted) files, and propagation of failed saves.
  */
 public class DuplicateScanPersistenceTest {
+
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
 
     @Test
     public void testReloadAfterRestartPreservesGroupsAndTimestamp() {
@@ -147,6 +155,94 @@ public class DuplicateScanPersistenceTest {
         assertEquals(1, preserved.size());
         assertEquals("prevHash", preserved.get(0).getGroupHash());
         assertEquals(1, repo.getScanHistory().size());
+    }
+
+    @Test
+    public void testUnavailableUnselectedFileCannotBeKeptCopy() {
+        FileItem keepCandidate = fileItem("1", "/storage/emulated/0/unavail_keeper.jpg", 4096);
+        FileItem toRemove = fileItem("2", "/storage/emulated/0/selected_copy.jpg", 4096);
+        DuplicateGroup group = new DuplicateGroup(1L, "h1", "EXACT", "SHA-256", 100.0, 100.0,
+                Arrays.asList(keepCandidate, toRemove));
+
+        boolean allowed = DuplicateViewModel.hasVerifiedUnselectedKeeper(
+                null, group, Collections.singletonList(toRemove), (ctx, item) ->
+                        item.getPath().equals(keepCandidate.getPath())
+                                ? DuplicateRepositoryImpl.FileValidationState.UNAVAILABLE
+                                : DuplicateRepositoryImpl.FileValidationState.VALID);
+
+        assertFalse(allowed);
+        assertTrue(keepCandidate.isUnavailable());
+    }
+
+    @Test
+    public void testMissingUnselectedFileCannotBeKeptCopy() {
+        FileItem missingKeeper = fileItem("1", "/storage/emulated/0/missing_keeper.jpg", 4096);
+        FileItem toRemove = fileItem("2", "/storage/emulated/0/selected_copy.jpg", 4096);
+        DuplicateGroup group = new DuplicateGroup(1L, "h1", "EXACT", "SHA-256", 100.0, 100.0,
+                Arrays.asList(missingKeeper, toRemove));
+
+        boolean allowed = DuplicateViewModel.hasVerifiedUnselectedKeeper(
+                null, group, Collections.singletonList(toRemove), (ctx, item) ->
+                        DuplicateRepositoryImpl.FileValidationState.MISSING_OR_CHANGED);
+
+        assertFalse(allowed);
+    }
+
+    @Test
+    public void testValidUnselectedFileAllowsRemovalEvenIfAnotherUnselectedIsUnavailable() {
+        FileItem unavailableCopy = fileItem("1", "/storage/SDCARD1/unavail.jpg", 4096);
+        FileItem validKeeper = fileItem("2", "/storage/emulated/0/valid_keeper.jpg", 4096);
+        FileItem toRemove = fileItem("3", "/storage/emulated/0/selected_copy.jpg", 4096);
+        DuplicateGroup group = new DuplicateGroup(1L, "h1", "EXACT", "SHA-256", 100.0, 100.0,
+                Arrays.asList(unavailableCopy, validKeeper, toRemove));
+
+        boolean allowed = DuplicateViewModel.hasVerifiedUnselectedKeeper(
+                null, group, Collections.singletonList(toRemove), (ctx, item) -> {
+                    if (item.getPath().equals(unavailableCopy.getPath())) {
+                        return DuplicateRepositoryImpl.FileValidationState.UNAVAILABLE;
+                    }
+                    return DuplicateRepositoryImpl.FileValidationState.VALID;
+                });
+
+        assertTrue(allowed);
+        assertTrue(unavailableCopy.isUnavailable());
+        assertFalse(validKeeper.isUnavailable());
+    }
+
+    @Test
+    public void testLocalFileWhenAllFilesAccessRevokedIsUnavailableNotMissing() {
+        File nonexistentShared = new File("/storage/emulated/0/DCIM/nonexistent_without_permission.jpg");
+
+        // All Files Access revoked on shared storage: File.exists() == false must be UNAVAILABLE
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.UNAVAILABLE,
+                DuplicateRepositoryImpl.validateLocalFileState(nonexistentShared, 4096, false, true, true));
+
+        // All Files Access granted on shared storage: File.exists() == false is genuinely MISSING_OR_CHANGED
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.MISSING_OR_CHANGED,
+                DuplicateRepositoryImpl.validateLocalFileState(nonexistentShared, 4096, true, true, true));
+
+        // App-private storage does not need All Files Access: missing is MISSING_OR_CHANGED
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.MISSING_OR_CHANGED,
+                DuplicateRepositoryImpl.validateLocalFileState(nonexistentShared, 4096, false, false, true));
+
+        // Unmounted volume is always UNAVAILABLE
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.UNAVAILABLE,
+                DuplicateRepositoryImpl.validateLocalFileState(nonexistentShared, 4096, true, true, false));
+    }
+
+    @Test
+    public void testExistingReadableLocalFileValidatesSize() throws Exception {
+        File f = tempFolder.newFile("real_dup.bin");
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            out.write(new byte[512]);
+        }
+
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.VALID,
+                DuplicateRepositoryImpl.validateLocalFileState(f, 512, false, true, true));
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.MISSING_OR_CHANGED,
+                DuplicateRepositoryImpl.validateLocalFileState(f, 1024, false, true, true));
+        assertEquals(DuplicateRepositoryImpl.FileValidationState.UNAVAILABLE,
+                DuplicateRepositoryImpl.validateLocalFileState(f, 512, true, true, false));
     }
 
     private static FileItem fileItem(String id, String path, long size) {

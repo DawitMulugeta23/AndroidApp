@@ -17,9 +17,12 @@ import com.fileguard.app.repositories.DuplicateRepositoryImpl;
 import com.fileguard.app.services.DuplicateDetectionService;
 import com.fileguard.app.utils.AppLogger;
 
+import android.content.Context;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -269,14 +272,23 @@ public class DuplicateViewModel extends AndroidViewModel {
 
     /**
      * Safely moves selected files to FileGuard's Smart Recycle Bin (verified SHA-256 copy + delete).
-     * Never permanently deletes directly. Reports per-file success/failure accurately and refreshes groups.
+     * Never permanently deletes directly. Requires at least one unselected file in the group that
+     * is verified as currently existing and readable (an Unavailable file cannot be the kept copy).
+     * Reports per-file success/failure accurately and refreshes groups.
      */
     public void deleteSelectedFilesToRecycleBin(DuplicateGroup group, List<FileItem> selectedFiles, RemovalCallback callback) {
         if (selectedFiles == null || selectedFiles.isEmpty()) {
             if (callback != null) callback.onComplete(new RemovalSummary(0, 0, "No files selected."));
             return;
         }
-        if (group != null && selectedFiles.size() >= group.getFiles().size()) {
+        if (group == null || group.getFiles().isEmpty()) {
+            if (callback != null) {
+                callback.onComplete(new RemovalSummary(0, selectedFiles.size(),
+                        "Cannot verify a kept copy because the duplicate group is missing."));
+            }
+            return;
+        }
+        if (selectedFiles.size() >= group.getFiles().size()) {
             if (callback != null) {
                 callback.onComplete(new RemovalSummary(0, selectedFiles.size(),
                         "At least one file must be kept in each duplicate group."));
@@ -285,6 +297,20 @@ public class DuplicateViewModel extends AndroidViewModel {
         }
 
         executor.execute(() -> {
+            // Re-verify right now that at least one unselected file exists, is readable, and matches size.
+            // Unavailable or missing/changed files can never count as the kept copy.
+            boolean hasVerifiedKeeper = hasVerifiedUnselectedKeeper(
+                    getApplication(), group, selectedFiles, DuplicateRepositoryImpl::validateFileState);
+            if (!hasVerifiedKeeper) {
+                exactGroups.postValue(exactGroups.getValue());
+                similarGroups.postValue(similarGroups.getValue());
+                if (callback != null) {
+                    callback.onComplete(new RemovalSummary(0, selectedFiles.size(),
+                            "Cannot remove selected files: no unselected copy could be verified as existing and readable right now. Unavailable files cannot be used as the kept copy."));
+                }
+                return;
+            }
+
             int succeeded = 0;
             int failed = 0;
             String firstError = "";
@@ -325,6 +351,48 @@ public class DuplicateViewModel extends AndroidViewModel {
                 callback.onComplete(new RemovalSummary(succeeded, failed, firstError));
             }
         });
+    }
+
+    /**
+     * Checks that at least one unselected item in the group is currently VALID (exists, readable, size matches).
+     * Marks any newly unavailable unselected item so callers/UI reflect its state.
+     */
+    public static boolean hasVerifiedUnselectedKeeper(Context context,
+                                                      DuplicateGroup group,
+                                                      List<FileItem> selectedFiles,
+                                                      DuplicateRepositoryImpl.FileValidator validator) {
+        if (group == null || group.getFiles().isEmpty() || validator == null) return false;
+        Set<String> selectedKeys = new HashSet<>();
+        if (selectedFiles != null) {
+            for (FileItem item : selectedFiles) {
+                String key = itemKey(item);
+                if (key != null) selectedKeys.add(key);
+            }
+        }
+
+        boolean foundValidKeeper = false;
+        for (FileItem candidate : group.getFiles()) {
+            if (candidate == null) continue;
+            String key = itemKey(candidate);
+            if (key != null && selectedKeys.contains(key)) continue;
+
+            DuplicateRepositoryImpl.FileValidationState state = validator.validate(context, candidate);
+            if (state == DuplicateRepositoryImpl.FileValidationState.VALID) {
+                candidate.setUnavailable(false);
+                foundValidKeeper = true;
+                break;
+            } else if (state == DuplicateRepositoryImpl.FileValidationState.UNAVAILABLE) {
+                candidate.setUnavailable(true);
+            }
+        }
+        return foundValidKeeper;
+    }
+
+    private static String itemKey(FileItem item) {
+        if (item == null) return null;
+        if (item.getUri() != null) return item.getUri().toString();
+        if (item.getPath() != null && !item.getPath().isEmpty()) return item.getPath();
+        return item.getId();
     }
 
     @Override
