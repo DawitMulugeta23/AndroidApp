@@ -12,9 +12,9 @@ import com.fileguard.app.models.DuplicateGroup;
 import com.fileguard.app.models.FileItem;
 import com.fileguard.app.models.ScanConfiguration;
 import com.fileguard.app.models.ScanHistoryItem;
+import com.fileguard.app.recyclebin.RecycleBinService;
 import com.fileguard.app.repositories.DuplicateRepositoryImpl;
 import com.fileguard.app.services.DuplicateDetectionService;
-import com.fileguard.app.services.FileOperationService;
 import com.fileguard.app.utils.AppLogger;
 
 import java.util.ArrayList;
@@ -24,12 +24,32 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * ViewModel managing duplicate scan execution, background thread execution, cancellation,
- * scan history, reclaimable storage calculations, and file deletion.
+ * ViewModel managing duplicate scan execution, persisted configuration, real progress reporting,
+ * responsive cancellation, stale-result revalidation, scan history, and safe Recycle Bin removal.
  */
 public class DuplicateViewModel extends AndroidViewModel {
 
     private static final String TAG = "DuplicateViewModel";
+
+    public static final class RemovalSummary {
+        private final int succeededCount;
+        private final int failedCount;
+        private final String firstError;
+
+        public RemovalSummary(int succeededCount, int failedCount, String firstError) {
+            this.succeededCount = succeededCount;
+            this.failedCount = failedCount;
+            this.firstError = firstError != null ? firstError : "";
+        }
+
+        public int getSucceededCount() { return succeededCount; }
+        public int getFailedCount() { return failedCount; }
+        public String getFirstError() { return firstError; }
+    }
+
+    public interface RemovalCallback {
+        void onComplete(RemovalSummary summary);
+    }
 
     private final MutableLiveData<List<DuplicateGroup>> exactGroups = new MutableLiveData<>(new ArrayList<>());
     private final MutableLiveData<List<DuplicateGroup>> similarGroups = new MutableLiveData<>(new ArrayList<>());
@@ -37,19 +57,14 @@ public class DuplicateViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> isScanning = new MutableLiveData<>(false);
     private final MutableLiveData<String> scanStatus = new MutableLiveData<>("Ready to scan");
     private final MutableLiveData<Integer> progress = new MutableLiveData<>(0);
+    private final MutableLiveData<DuplicateDetectionService.ScanProgress> scanProgressDetail = new MutableLiveData<>(null);
     private final MutableLiveData<Long> reclaimableBytes = new MutableLiveData<>(0L);
     private final MutableLiveData<Integer> totalDuplicateFilesCount = new MutableLiveData<>(0);
+    private final MutableLiveData<Boolean> hasStaleResults = new MutableLiveData<>(false);
+    private final MutableLiveData<String> scanNotes = new MutableLiveData<>("");
 
-    private ScanConfiguration scanConfiguration = new ScanConfiguration();
+    private ScanConfiguration scanConfiguration;
     private final DuplicateRepositoryImpl repository;
-
-    public ScanConfiguration getScanConfiguration() {
-        return scanConfiguration;
-    }
-
-    public void updateScanConfiguration(ScanConfiguration config) {
-        this.scanConfiguration = config != null ? config : new ScanConfiguration();
-    }
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean cancelFlag = new AtomicBoolean(false);
 
@@ -57,43 +72,36 @@ public class DuplicateViewModel extends AndroidViewModel {
         super(application);
         DatabaseHelper dbHelper = DatabaseHelper.getInstance(application);
         this.repository = new DuplicateRepositoryImpl(dbHelper);
+        this.scanConfiguration = ScanConfiguration.loadFromPrefs(application);
     }
 
-    public LiveData<List<DuplicateGroup>> getExactGroups() {
-        return exactGroups;
+    public ScanConfiguration getScanConfiguration() {
+        return scanConfiguration != null ? scanConfiguration.copy() : new ScanConfiguration();
     }
 
-    public LiveData<List<DuplicateGroup>> getSimilarGroups() {
-        return similarGroups;
+    public void updateScanConfiguration(ScanConfiguration config) {
+        this.scanConfiguration = config != null ? config.copy() : new ScanConfiguration();
+        this.scanConfiguration.saveToPrefs(getApplication());
     }
 
-    public LiveData<List<ScanHistoryItem>> getScanHistory() {
-        return scanHistory;
-    }
-
-    public LiveData<Boolean> getIsScanning() {
-        return isScanning;
-    }
-
-    public LiveData<String> getScanStatus() {
-        return scanStatus;
-    }
-
-    public LiveData<Integer> getProgress() {
-        return progress;
-    }
-
-    public LiveData<Long> getReclaimableBytes() {
-        return reclaimableBytes;
-    }
-
-    public LiveData<Integer> getTotalDuplicateFilesCount() {
-        return totalDuplicateFilesCount;
-    }
+    public LiveData<List<DuplicateGroup>> getExactGroups() { return exactGroups; }
+    public LiveData<List<DuplicateGroup>> getSimilarGroups() { return similarGroups; }
+    public LiveData<List<ScanHistoryItem>> getScanHistory() { return scanHistory; }
+    public LiveData<Boolean> getIsScanning() { return isScanning; }
+    public LiveData<String> getScanStatus() { return scanStatus; }
+    public LiveData<Integer> getProgress() { return progress; }
+    public LiveData<DuplicateDetectionService.ScanProgress> getScanProgressDetail() { return scanProgressDetail; }
+    public LiveData<Long> getReclaimableBytes() { return reclaimableBytes; }
+    public LiveData<Integer> getTotalDuplicateFilesCount() { return totalDuplicateFilesCount; }
+    public LiveData<Boolean> getHasStaleResults() { return hasStaleResults; }
+    public LiveData<String> getScanNotes() { return scanNotes; }
 
     public void loadSavedGroups() {
         executor.execute(() -> {
             try {
+                boolean stale = repository.revalidateSavedGroups(getApplication());
+                hasStaleResults.postValue(stale);
+
                 List<DuplicateGroup> exact = repository.getGroupsByType("EXACT");
                 List<DuplicateGroup> similar = repository.getGroupsByType("SIMILAR");
                 List<ScanHistoryItem> history = repository.getScanHistory();
@@ -116,16 +124,30 @@ public class DuplicateViewModel extends AndroidViewModel {
         });
     }
 
-    public void startScan(ScanConfiguration config) {
+    public void startScan(ScanConfiguration overrideConfig) {
         if (Boolean.TRUE.equals(isScanning.getValue())) return;
+
+        final ScanConfiguration activeConfig = overrideConfig != null ? overrideConfig.copy() : getScanConfiguration();
+        String validationError = activeConfig.validate();
+        if (!validationError.isEmpty()) {
+            scanStatus.setValue(validationError);
+            return;
+        }
+        if (overrideConfig != null) {
+            updateScanConfiguration(activeConfig);
+        }
 
         cancelFlag.set(false);
         isScanning.setValue(true);
-        scanStatus.setValue("Initializing scanner engine...");
+        hasStaleResults.setValue(false);
+        scanNotes.setValue("");
+        scanStatus.setValue("Discovering accessible files...");
         progress.setValue(0);
+        scanProgressDetail.setValue(new DuplicateDetectionService.ScanProgress(
+                "Discovering accessible files...", 0, 0, 0, 0, 0, 0, 0, 0));
 
         executor.execute(() -> {
-            DuplicateDetectionService.executeScan(getApplication(), config != null ? config : scanConfiguration, cancelFlag, new DuplicateDetectionService.ScanListener() {
+            DuplicateDetectionService.executeScan(getApplication(), activeConfig, cancelFlag, new DuplicateDetectionService.ScanListener() {
                 @Override
                 public void onStatusUpdate(String statusText) {
                     scanStatus.postValue(statusText);
@@ -134,9 +156,35 @@ public class DuplicateViewModel extends AndroidViewModel {
                 @Override
                 public void onProgress(int current, int total) {
                     if (total > 0) {
-                        int percent = (int) ((current * 100.0) / total);
-                        progress.postValue(percent);
+                        progress.postValue(Math.min(100, (int) ((current * 100.0) / total)));
                     }
+                }
+
+                @Override
+                public void onDetailedProgress(DuplicateDetectionService.ScanProgress detail) {
+                    scanProgressDetail.postValue(detail);
+                    scanStatus.postValue(detail.getStatusText());
+                    progress.postValue(detail.getPercent());
+                }
+
+                @Override
+                public void onCancelled(String message) {
+                    scanStatus.postValue("Scan cancelled. Previous valid results preserved.");
+                    progress.postValue(0);
+                    isScanning.postValue(false);
+                }
+
+                @Override
+                public void onScanStats(int discovered, int examined, int unsupportedCount, int unreadableCount) {
+                    StringBuilder note = new StringBuilder();
+                    note.append("Discovered ").append(discovered).append(" • Examined ").append(examined);
+                    if (unreadableCount > 0) {
+                        note.append(" • Skipped inaccessible: ").append(unreadableCount);
+                    }
+                    if (unsupportedCount > 0 && activeConfig.isEnableSimilarityScan()) {
+                        note.append(" • Not eligible for image/text similarity: ").append(unsupportedCount);
+                    }
+                    scanNotes.postValue(note.toString());
                 }
 
                 @Override
@@ -152,15 +200,16 @@ public class DuplicateViewModel extends AndroidViewModel {
                         }
                     }
                     totalDuplicateFilesCount.postValue(dupCount);
-
-                    loadSavedGroups(); // refresh history
+                    scanHistory.postValue(repository.getScanHistory());
+                    progress.postValue(100);
                     isScanning.postValue(false);
-                    scanStatus.postValue("Scan Complete");
+                    scanStatus.postValue("Scan complete");
                 }
 
                 @Override
                 public void onError(String errorMsg) {
-                    scanStatus.postValue(errorMsg);
+                    scanStatus.postValue(errorMsg != null ? errorMsg : "Scan failed.");
+                    progress.postValue(0);
                     isScanning.postValue(false);
                 }
             });
@@ -172,23 +221,62 @@ public class DuplicateViewModel extends AndroidViewModel {
         scanStatus.setValue("Cancelling scan...");
     }
 
-    public void deleteSelectedFiles(List<FileItem> selectedFiles, Runnable onFinished) {
-        if (selectedFiles == null || selectedFiles.isEmpty()) return;
+    /**
+     * Safely moves selected files to FileGuard's Smart Recycle Bin (verified SHA-256 copy + delete).
+     * Never permanently deletes directly. Reports per-file success/failure accurately and refreshes groups.
+     */
+    public void deleteSelectedFilesToRecycleBin(DuplicateGroup group, List<FileItem> selectedFiles, RemovalCallback callback) {
+        if (selectedFiles == null || selectedFiles.isEmpty()) {
+            if (callback != null) callback.onComplete(new RemovalSummary(0, 0, "No files selected."));
+            return;
+        }
+        if (group != null && selectedFiles.size() >= group.getFiles().size()) {
+            if (callback != null) {
+                callback.onComplete(new RemovalSummary(0, selectedFiles.size(),
+                        "At least one file must be kept in each duplicate group."));
+            }
+            return;
+        }
 
         executor.execute(() -> {
-            try {
-                for (FileItem item : selectedFiles) {
-                    if (item != null && item.getUri() != null) {
-                        boolean deleted = FileOperationService.deleteFile(getApplication(), item.getUri());
-                        if (deleted) {
-                            repository.deleteFileRecord(item.getUri().toString());
-                        }
-                    }
+            int succeeded = 0;
+            int failed = 0;
+            String firstError = "";
+
+            for (FileItem item : selectedFiles) {
+                if (item == null || item.getUri() == null) {
+                    failed++;
+                    if (firstError.isEmpty()) firstError = "Invalid file reference.";
+                    continue;
                 }
-                loadSavedGroups();
-                if (onFinished != null) onFinished.run();
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Error deleting duplicate files", e);
+                RecycleBinService.RecycleResult result = RecycleBinService.moveToRecycleBinDetailed(
+                        getApplication(), item.getUri(), item.getName(), item.getPath(), item.getSize()
+                );
+                if (result.isSuccess()) {
+                    repository.removeFileFromGroups(item.getUri().toString());
+                    succeeded++;
+                } else {
+                    failed++;
+                    if (firstError.isEmpty()) firstError = result.getErrorMessage();
+                }
+            }
+
+            // Refresh UI groups from SQLite after removals
+            List<DuplicateGroup> exact = repository.getGroupsByType("EXACT");
+            List<DuplicateGroup> similar = repository.getGroupsByType("SIMILAR");
+            long totalRec = 0;
+            int dupCount = 0;
+            for (DuplicateGroup g : exact) {
+                totalRec += g.getReclaimableBytes();
+                dupCount += Math.max(0, g.getFiles().size() - 1);
+            }
+            exactGroups.postValue(exact);
+            similarGroups.postValue(similar);
+            reclaimableBytes.postValue(totalRec);
+            totalDuplicateFilesCount.postValue(dupCount);
+
+            if (callback != null) {
+                callback.onComplete(new RemovalSummary(succeeded, failed, firstError));
             }
         });
     }

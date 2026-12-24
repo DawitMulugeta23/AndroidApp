@@ -4,6 +4,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
+import android.os.StatFs;
 
 import com.fileguard.app.database.DatabaseContract;
 import com.fileguard.app.database.DatabaseHelper;
@@ -12,74 +13,215 @@ import com.fileguard.app.services.Sha256ChecksumService;
 import com.fileguard.app.utils.AppLogger;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
 
 /**
  * Service executing verified copy-and-delete Smart Recycle Bin operations.
- * Deletes original file ONLY after SHA-256 verification of the recycled copy.
+ * Deletes the original file ONLY after SHA-256 verification of the recycled copy,
+ * cleans up partial copies on error, checks free storage space, and returns accurate failure reasons.
  */
 public class RecycleBinService {
 
     private static final String TAG = "RecycleBinService";
+    private static final int BUFFER_SIZE = 64 * 1024;
+
+    public static final class RecycleResult {
+        private final boolean success;
+        private final String errorMessage;
+        private final File recycledFile;
+        private final String sha256;
+
+        public RecycleResult(boolean success, String errorMessage, File recycledFile, String sha256) {
+            this.success = success;
+            this.errorMessage = errorMessage != null ? errorMessage : "";
+            this.recycledFile = recycledFile;
+            this.sha256 = sha256 != null ? sha256 : "";
+        }
+
+        public boolean isSuccess() { return success; }
+        public String getErrorMessage() { return errorMessage; }
+        public File getRecycledFile() { return recycledFile; }
+        public String getSha256() { return sha256; }
+    }
 
     public static boolean moveToRecycleBin(Context context, Uri originalUri, String originalName, long fileSize) {
-        if (context == null || originalUri == null || originalName == null) return false;
+        return moveToRecycleBinDetailed(context, originalUri, originalName, null, fileSize).isSuccess();
+    }
 
-        try {
-            // 1. Calculate original SHA-256
-            Sha256ChecksumService.ChecksumResult srcChecksum = Sha256ChecksumService.calculateChecksum(context, originalUri, null);
-            if (!srcChecksum.isSuccess()) {
-                AppLogger.e(TAG, "Failed calculating original SHA-256 for recycle bin move");
-                return false;
+    public static RecycleResult moveToRecycleBinDetailed(Context context, Uri originalUri, String originalName,
+                                                         String originalPath, long fileSize) {
+        if (context == null || originalUri == null || originalName == null) {
+            return new RecycleResult(false, "Invalid file reference.", null, "");
+        }
+
+        File recycleDir = new File(context.getFilesDir(), "recycle_bin");
+        if (!recycleDir.exists() && !recycleDir.mkdirs()) {
+            return new RecycleResult(false, "Unable to create Recycle Bin directory.", null, "");
+        }
+
+        String safeName = originalName.replace('/', '_').replace('\\', '_');
+        if (safeName.isEmpty()) safeName = "recycled_file";
+
+        File localSource = ("file".equalsIgnoreCase(originalUri.getScheme()) && originalUri.getPath() != null)
+                ? new File(originalUri.getPath())
+                : null;
+
+        if (localSource != null) {
+            if (!localSource.exists() || !localSource.isFile() || !localSource.canRead()) {
+                return new RecycleResult(false, "Source file is missing or unreadable.", null, "");
             }
+            fileSize = localSource.length();
+        }
 
-            // 2. Prepare recycle bin app-private storage folder
-            File recycleDir = new File(context.getFilesDir(), "recycle_bin");
-            if (!recycleDir.exists() && !recycleDir.mkdirs()) return false;
+        // Verify sufficient space before copying to private Recycle Bin
+        try {
+            StatFs stat = new StatFs(recycleDir.getPath());
+            long available = stat.getAvailableBytes();
+            if (fileSize > 0 && available < fileSize + (1024L * 1024L)) {
+                return new RecycleResult(false, "Insufficient internal storage to move file to Recycle Bin.", null, "");
+            }
+        } catch (Exception ignored) {
+        }
 
-            File recycleFile = new File(recycleDir, "rec_" + System.currentTimeMillis() + "_" + originalName);
+        File recycleFile = null;
+        try {
+            String srcSha256;
+            long copiedSize;
+            recycleFile = new File(recycleDir, "rec_" + System.currentTimeMillis() + "_" + safeName);
 
-            // 3. Stream copy to recycle file
-            try (InputStream in = context.getContentResolver().openInputStream(originalUri);
+            MessageDigest srcDigest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = localSource != null
+                    ? new FileInputStream(localSource)
+                    : context.getContentResolver().openInputStream(originalUri);
                  OutputStream out = new FileOutputStream(recycleFile)) {
-                if (in == null) return false;
-                byte[] buffer = new byte[64 * 1024];
+                if (in == null) {
+                    cleanupFile(recycleFile);
+                    return new RecycleResult(false, "Cannot open source file.", null, "");
+                }
+                byte[] buffer = new byte[BUFFER_SIZE];
                 int read;
+                copiedSize = 0;
                 while ((read = in.read(buffer)) != -1) {
+                    srcDigest.update(buffer, 0, read);
                     out.write(buffer, 0, read);
+                    copiedSize += read;
                 }
                 out.flush();
             }
+            srcSha256 = toHex(srcDigest.digest());
 
-            // 4. Verify SHA-256 of recycled copy
-            Sha256ChecksumService.ChecksumResult destChecksum = Sha256ChecksumService.calculateChecksum(context, Uri.fromFile(recycleFile), null);
-            if (!destChecksum.isSuccess() || !srcChecksum.getSha256Digest().equalsIgnoreCase(destChecksum.getSha256Digest())) {
-                AppLogger.e(TAG, "Recycle Bin copy SHA-256 verification failed!");
-                if (recycleFile.exists()) recycleFile.delete();
-                return false;
+            // Verify SHA-256 of the recycled copy on disk
+            String destSha256 = computeFileSha256(recycleFile);
+            if (!srcSha256.equalsIgnoreCase(destSha256)) {
+                cleanupFile(recycleFile);
+                return new RecycleResult(false, "Recycle Bin copy integrity check failed.", null, "");
             }
 
-            // 5. Delete original file ONLY AFTER verification!
-            boolean originalDeleted = FileOperationService.deleteFile(context, originalUri);
+            // Delete original file ONLY AFTER verified copy
+            boolean originalDeleted;
+            if (localSource != null) {
+                originalDeleted = localSource.delete();
+            } else {
+                originalDeleted = FileOperationService.deleteFile(context, originalUri);
+            }
+
             if (!originalDeleted) {
-                AppLogger.w(TAG, "Failed deleting original file after recycling copy created.");
+                // Roll back recycled copy so we don't duplicate the file or claim fake deletion
+                cleanupFile(recycleFile);
+                return new RecycleResult(false, "Permission denied or unable to remove original file.", null, "");
             }
 
-            // 6. Record in SQLite Database
-            saveRecycleBinRecord(context, originalUri.toString(), recycleFile.getAbsolutePath(), originalName, srcChecksum.getFileSizeBytes(), srcChecksum.getSha256Digest());
+            String savedOriginalPath = (originalPath != null && !originalPath.isEmpty())
+                    ? originalPath
+                    : (localSource != null ? localSource.getAbsolutePath() : originalUri.toString());
+
+            saveRecycleBinRecord(context, originalUri.toString(), recycleFile.getAbsolutePath(),
+                    savedOriginalPath, originalName, copiedSize, srcSha256);
 
             AppLogger.i(TAG, "Successfully moved file to Smart Recycle Bin: " + originalName);
-            return true;
+            return new RecycleResult(true, "", recycleFile, srcSha256);
 
         } catch (Exception e) {
+            cleanupFile(recycleFile);
             AppLogger.e(TAG, "Error moving file to Smart Recycle Bin", e);
-            return false;
+            return new RecycleResult(false, e.getClass().getSimpleName() + ": " + e.getMessage(), null, "");
         }
     }
 
-    private static void saveRecycleBinRecord(Context context, String origRef, String recRef, String filename, long size, String sha256) {
+    /**
+     * Pure-Java verified copy+delete helper usable in JVM unit tests without Android Context.
+     */
+    public static RecycleResult moveLocalFileToRecycleDir(File sourceFile, File recycleDir) {
+        if (sourceFile == null || recycleDir == null) {
+            return new RecycleResult(false, "Invalid arguments.", null, "");
+        }
+        if (!sourceFile.exists() || !sourceFile.isFile() || !sourceFile.canRead()) {
+            return new RecycleResult(false, "Source file missing or unreadable.", null, "");
+        }
+        if (!recycleDir.exists() && !recycleDir.mkdirs()) {
+            return new RecycleResult(false, "Cannot create recycle directory.", null, "");
+        }
+
+        File recycleFile = new File(recycleDir, "rec_" + System.currentTimeMillis() + "_" + sourceFile.getName());
+        try {
+            MessageDigest srcDigest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = new FileInputStream(sourceFile);
+                 OutputStream out = new FileOutputStream(recycleFile)) {
+                byte[] buf = new byte[BUFFER_SIZE];
+                int read;
+                while ((read = in.read(buf)) != -1) {
+                    srcDigest.update(buf, 0, read);
+                    out.write(buf, 0, read);
+                }
+                out.flush();
+            }
+            String srcHex = toHex(srcDigest.digest());
+            String dstHex = computeFileSha256(recycleFile);
+            if (!srcHex.equalsIgnoreCase(dstHex)) {
+                cleanupFile(recycleFile);
+                return new RecycleResult(false, "SHA-256 verification failed.", null, "");
+            }
+            if (!sourceFile.delete()) {
+                cleanupFile(recycleFile);
+                return new RecycleResult(false, "Failed to delete original file.", null, "");
+            }
+            return new RecycleResult(true, "", recycleFile, srcHex);
+        } catch (Exception e) {
+            cleanupFile(recycleFile);
+            return new RecycleResult(false, e.getMessage(), null, "");
+        }
+    }
+
+    private static String computeFileSha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[BUFFER_SIZE];
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                digest.update(buf, 0, read);
+            }
+        }
+        return toHex(digest.digest());
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
+    private static void cleanupFile(File f) {
+        if (f != null && f.exists()) {
+            try { f.delete(); } catch (Exception ignored) {}
+        }
+    }
+
+    private static void saveRecycleBinRecord(Context context, String origRef, String recRef,
+                                             String origPath, String filename, long size, String sha256) {
         try {
             SQLiteDatabase db = DatabaseHelper.getInstance(context).getWritableDatabase();
             long now = System.currentTimeMillis();
@@ -88,7 +230,7 @@ public class RecycleBinService {
             ContentValues v = new ContentValues();
             v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_ORIGINAL_FILE_REFERENCE, origRef);
             v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_RECOVERABLE_FILE_REFERENCE, recRef);
-            v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_ORIGINAL_LOGICAL_IDENTIFIER, filename);
+            v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_ORIGINAL_LOGICAL_IDENTIFIER, origPath);
             v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_ORIGINAL_FILENAME, filename);
             v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_FILE_SIZE, size);
             v.put(DatabaseContract.RecycleBinItemsTable.COLUMN_SHA256, sha256);

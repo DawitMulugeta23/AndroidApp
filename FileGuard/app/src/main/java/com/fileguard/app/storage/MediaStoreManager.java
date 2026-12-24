@@ -37,7 +37,8 @@ public class MediaStoreManager {
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.DATE_MODIFIED
+                MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.DATA
         };
 
         try (Cursor cursor = resolver.query(collectionUri, projection, selection, selectionArgs, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
@@ -47,6 +48,7 @@ public class MediaStoreManager {
                 int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE);
                 int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE);
                 int dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED);
+                int dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA);
 
                 do {
                     long id = cursor.getLong(idCol);
@@ -54,13 +56,15 @@ public class MediaStoreManager {
                     long size = cursor.getLong(sizeCol);
                     String mime = cursor.getString(mimeCol);
                     long date = cursor.getLong(dateCol);
+                    String dataPath = dataCol != -1 ? cursor.getString(dataCol) : null;
 
                     Uri fileUri = Uri.withAppendedPath(collectionUri, String.valueOf(id));
+                    String resolvedPath = (dataPath != null && !dataPath.isEmpty()) ? dataPath : fileUri.toString();
                     fileItems.add(new FileItem(
                             String.valueOf(id),
                             name != null ? name : "Unknown",
                             fileUri,
-                            fileUri.toString(),
+                            resolvedPath,
                             size,
                             mime,
                             date,

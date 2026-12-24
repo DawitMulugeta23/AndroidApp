@@ -159,6 +159,34 @@
                         android:text="@string/status_ready_duplicate_scan"
                         android:textStyle="bold" />
 
+                    <TextView
+                        android:id="@+id/tv_scan_description"
+                        style="@style/TextAppearance.FileGuard.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xxs"
+                        android:text="Finds exact duplicates via SHA-256 and similar images/text. Files are never deleted automatically."
+                        android:textColor="@color/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tv_scan_metrics"
+                        style="@style/TextAppearance.FileGuard.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:textColor="@color/accent_secondary"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_stale_warning"
+                        style="@style/TextAppearance.FileGuard.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="Some saved files changed or were removed. Run a new scan to refresh."
+                        android:textColor="@color/status_warning"
+                        android:visibility="gone" />
+
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/progress_scan"
                         style="@style/Widget.FileGuard.LinearProgress"
