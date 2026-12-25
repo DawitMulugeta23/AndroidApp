@@ -108,7 +108,6 @@
             <com.google.android.material.card.MaterialCardView style="@style/Widget.FileGuard.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/spacing_normal">
                     <TextView style="@style/TextAppearance.FileGuard.CardHeading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tools" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btn_me_integrity" style="@style/Widget.FileGuard.Button.Secondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="File integrity check" app:icon="@drawable/ic_integrity" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/btn_me_recycle" style="@style/Widget.FileGuard.Button.Secondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Recycle bin" app:icon="@drawable/ic_recycle_bin" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

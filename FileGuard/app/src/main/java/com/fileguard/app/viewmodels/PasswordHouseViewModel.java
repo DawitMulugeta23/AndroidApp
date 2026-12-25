@@ -10,6 +10,7 @@ import androidx.lifecycle.MutableLiveData;
 
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.models.PasswordEntry;
+import com.fileguard.app.security.IntrusionCaptureManager;
 import com.fileguard.app.security.passwordhouse.MasterPasswordManager;
 import com.fileguard.app.security.passwordhouse.PasswordBackupManager;
 import com.fileguard.app.security.passwordhouse.PasswordCredentialPayload;
@@ -128,6 +129,7 @@ public class PasswordHouseViewModel extends AndroidViewModel {
                     loadEntriesInternal();
                 } else {
                     errorMessage.postValue("Invalid master password");
+                    IntrusionCaptureManager.handleWrongPassword(getApplication());
                 }
             } catch (Exception e) {
                 errorMessage.postValue(e.getMessage());

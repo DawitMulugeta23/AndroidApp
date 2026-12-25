@@ -56,7 +56,6 @@ public class HomeFragment extends BaseFragment {
     private TextView tvCategoryImages;
     private TextView tvCategoryAudio;
     private TextView tvCategoryOther;
-    private StorageAnalyticsLineChart storageHistoryChart;
 
     @Nullable
     @Override
@@ -81,19 +80,6 @@ public class HomeFragment extends BaseFragment {
         if (viewModel != null) {
             viewModel.loadDashboardData();
         }
-        loadStorageHistory();
-    }
-
-    private void loadStorageHistory() {
-        if (storageHistoryChart == null || getContext() == null) return;
-        Executors.newSingleThreadExecutor().execute(() -> {
-            StorageHistoryRepository repository =
-                    new StorageHistoryRepository(DatabaseHelper.getInstance(requireContext()));
-            java.util.List<StorageHistoryRepository.HistoryRecord> records = repository.getHistoryForPeriod(30);
-            if (getView() != null) {
-                getView().post(() -> storageHistoryChart.setHistoryRecords(records));
-            }
-        });
     }
 
     private void initViews(View view) {
@@ -113,7 +99,6 @@ public class HomeFragment extends BaseFragment {
         tvCategoryImages = view.findViewById(R.id.tv_category_images);
         tvCategoryAudio = view.findViewById(R.id.tv_category_audio);
         tvCategoryOther = view.findViewById(R.id.tv_category_other);
-        storageHistoryChart = view.findViewById(R.id.chart_home_storage_history);
     }
 
     private void setupListeners(View view) {

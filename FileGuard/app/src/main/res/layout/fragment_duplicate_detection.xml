@@ -205,21 +205,12 @@
                         android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_configure_scan"
-                            style="@style/Widget.FileGuard.Button.Outlined"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="@dimen/spacing_xs"
-                            android:text="@string/btn_configure" />
-
-                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_cancel_scan"
                             style="@style/Widget.FileGuard.Button.Secondary"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="@dimen/spacing_xs"
+                            android:layout_marginEnd="@dimen/spacing_xs"
                             android:text="Cancel Scan"
                             android:visibility="gone" />
 
@@ -229,7 +220,6 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="@dimen/spacing_xs"
                             android:text="@string/btn_start_scan" />
 
                     </LinearLayout>

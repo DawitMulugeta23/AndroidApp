@@ -23,6 +23,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import java.util.List;
 
@@ -35,9 +36,7 @@ public class StorageAnalyticsFragment extends BaseFragment {
 
     private StorageAnalyticsViewModel viewModel;
     private LinearLayout layoutVolumesContainer;
-    private StorageAnalyticsLineChart chartHistory;
     private SwipeRefreshLayout swipeRefresh;
-    private MaterialButtonToggleGroup togglePeriod;
 
     private int currentHistoryDays = 30;
 
@@ -76,9 +75,7 @@ public class StorageAnalyticsFragment extends BaseFragment {
         }
 
         layoutVolumesContainer = view.findViewById(R.id.layout_volumes_container);
-        chartHistory = view.findViewById(R.id.chart_storage_history);
         swipeRefresh = view.findViewById(R.id.swipe_refresh_analytics);
-        togglePeriod = view.findViewById(R.id.toggle_history_period);
     }
 
     private void setupActions() {
@@ -88,35 +85,10 @@ public class StorageAnalyticsFragment extends BaseFragment {
                 swipeRefresh.setRefreshing(false);
             });
         }
-
-        if (togglePeriod != null) {
-            togglePeriod.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
-                if (!isChecked) return;
-                if (checkedId == R.id.btn_period_7d) {
-                    currentHistoryDays = 7;
-                } else if (checkedId == R.id.btn_period_30d) {
-                    currentHistoryDays = 30;
-                } else if (checkedId == R.id.btn_period_90d) {
-                    currentHistoryDays = 90;
-                }
-                viewModel.loadAnalytics(currentHistoryDays);
-            });
-        }
-
-        View btnConfig = getView() != null ? getView().findViewById(R.id.btn_configure_threshold) : null;
-        if (btnConfig != null) {
-            btnConfig.setOnClickListener(v -> showThresholdSettingsDialog());
-        }
     }
 
     private void observeViewModel() {
         viewModel.getStorageMeasurements().observe(getViewLifecycleOwner(), this::renderVolumeCards);
-
-        viewModel.getHistoricalRecords().observe(getViewLifecycleOwner(), records -> {
-            if (chartHistory != null) {
-                chartHistory.setHistoryRecords(records);
-            }
-        });
 
         viewModel.getAlertMessage().observe(getViewLifecycleOwner(), message -> {
             if (message != null && getContext() != null) {
@@ -149,7 +121,7 @@ public class StorageAnalyticsFragment extends BaseFragment {
             TextView tvStatus = card.findViewById(R.id.tv_volume_status);
             TextView tvPercent = card.findViewById(R.id.tv_volume_percent);
             TextView tvDetails = card.findViewById(R.id.tv_volume_details);
-            com.google.android.material.progressindicator.LinearProgressIndicator progress =
+            LinearProgressIndicator progress =
                     card.findViewById(R.id.progress_volume);
 
             int statusColor = !d.isMounted()
@@ -194,22 +166,5 @@ public class StorageAnalyticsFragment extends BaseFragment {
 
             layoutVolumesContainer.addView(card);
         }
-    }
-
-    private void showThresholdSettingsDialog() {
-        String[] options = new String[]{"80% Warning", "90% Warning (Default)", "95% Warning"};
-        int current = viewModel.getAlertThreshold();
-        int checked = current == 80 ? 0 : (current == 95 ? 2 : 1);
-
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Configure Storage Warning Threshold")
-                .setSingleChoiceItems(options, checked, (dialog, which) -> {
-                    int thresh = which == 0 ? 80 : (which == 2 ? 95 : 90);
-                    viewModel.setAlertThreshold(thresh);
-                    Toast.makeText(requireContext(), "Threshold set to " + thresh + "%", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 }

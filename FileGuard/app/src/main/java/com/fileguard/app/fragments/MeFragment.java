@@ -113,7 +113,6 @@ public class MeFragment extends BaseFragment {
         autoLock.setText("Auto lock: " + autoLockLabel(lockManager.getAutoLockSeconds()));
         autoLock.setOnClickListener(v -> showAutoLockDialog(autoLock));
 
-        view.findViewById(R.id.btn_me_integrity).setOnClickListener(v -> navigate(NavigationDestination.INTEGRITY_CHECKER));
         view.findViewById(R.id.btn_me_recycle).setOnClickListener(v -> navigate(NavigationDestination.RECYCLE_BIN));
     }
 

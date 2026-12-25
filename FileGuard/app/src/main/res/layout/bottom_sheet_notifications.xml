@@ -19,19 +19,86 @@
         style="@style/TextAppearance.FileGuard.SectionHeading"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Notifications" />
+        android:text="Notifications &amp; Security Alerts" />
 
     <TextView
         style="@style/TextAppearance.FileGuard.Supporting"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/spacing_xs"
-        android:text="System alerts and operational activity logs." />
+        android:text="Review recent intrusion selfie captures and system activity logs." />
 
-    <include
-        layout="@layout/component_empty_state"
+    <!-- Intrusion Card -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_intrusion_alert"
+        style="@style/Widget.FileGuard.Card.Security"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_normal" />
+        android:layout_marginTop="@dimen/spacing_normal"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/spacing_normal">
+
+            <TextView
+                style="@style/TextAppearance.FileGuard.CardHeading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Intruder Photo Captured"
+                android:textColor="@color/status_error" />
+
+            <TextView
+                android:id="@+id/tv_intrusion_time"
+                style="@style/TextAppearance.FileGuard.Supporting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Captured on 2 failed password attempts" />
+
+            <ImageView
+                android:id="@+id/iv_captured_photo"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="@dimen/spacing_small"
+                android:scaleType="centerCrop"
+                android:contentDescription="Captured intruder photo" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_remove_notification"
+                style="@style/Widget.FileGuard.Button.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_small"
+                android:text="Remove notification"
+                app:icon="@drawable/ic_recycle_bin" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Empty State -->
+    <LinearLayout
+        android:id="@+id/layout_notifications_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="@dimen/spacing_large"
+        android:layout_marginTop="@dimen/spacing_normal">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@drawable/ic_notifications"
+            app:tint="@color/text_muted" />
+
+        <TextView
+            style="@style/TextAppearance.FileGuard.Body"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_small"
+            android:text="No active intrusion alerts" />
+    </LinearLayout>
 
 </LinearLayout>

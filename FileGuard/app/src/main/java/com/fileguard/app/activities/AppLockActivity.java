@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat;
 
 import com.fileguard.app.R;
 import com.fileguard.app.security.AppLockManager;
+import com.fileguard.app.security.IntrusionCaptureManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 
@@ -34,6 +35,7 @@ public class AppLockActivity extends AppCompatActivity {
                 finish();
             } else {
                 Toast.makeText(this, "Incorrect password", Toast.LENGTH_SHORT).show();
+                IntrusionCaptureManager.handleWrongPassword(this);
             }
         });
 
@@ -79,6 +81,7 @@ public class AppLockActivity extends AppCompatActivity {
                         finish();
                     } else {
                         Toast.makeText(this, "Incorrect recovery password", Toast.LENGTH_SHORT).show();
+                        IntrusionCaptureManager.handleWrongPassword(this);
                     }
                     java.util.Arrays.fill(value, '\0');
                 })

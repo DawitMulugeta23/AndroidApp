@@ -52,7 +52,6 @@ public class DuplicateDetectionFragment extends BaseFragment {
     private LinearProgressIndicator progressScan;
     private View btnTriggerScan;
     private View btnCancelScan;
-    private View btnConfigureScan;
     private TabLayout tabLayout;
     private RecyclerView rvGroups;
     private RecyclerView rvHistory;
@@ -94,7 +93,6 @@ public class DuplicateDetectionFragment extends BaseFragment {
         progressScan = view.findViewById(R.id.progress_scan);
         btnTriggerScan = view.findViewById(R.id.btn_start_scan);
         btnCancelScan = view.findViewById(R.id.btn_cancel_scan);
-        btnConfigureScan = view.findViewById(R.id.btn_configure_scan);
         tabLayout = view.findViewById(R.id.tab_layout_duplicates);
         rvGroups = view.findViewById(R.id.rv_duplicate_groups);
         rvHistory = view.findViewById(R.id.rv_scan_history);
@@ -136,18 +134,6 @@ public class DuplicateDetectionFragment extends BaseFragment {
 
         if (btnCancelScan != null) {
             btnCancelScan.setOnClickListener(v -> viewModel.cancelScan());
-        }
-
-        if (btnConfigureScan != null) {
-            btnConfigureScan.setOnClickListener(v -> {
-                if (Boolean.TRUE.equals(viewModel.getIsScanning().getValue())) return;
-                ScanConfigurationBottomSheet.newInstance(viewModel.getScanConfiguration(), config -> {
-                    viewModel.updateScanConfiguration(config);
-                    if (getContext() != null) {
-                        Toast.makeText(getContext(), "Scan configuration saved", Toast.LENGTH_SHORT).show();
-                    }
-                }).show(getParentFragmentManager(), "ScanConfigurationBottomSheet");
-            });
         }
 
         if (tabLayout != null) {
@@ -197,7 +183,6 @@ public class DuplicateDetectionFragment extends BaseFragment {
                 btnTriggerScan.setEnabled(!active);
                 btnTriggerScan.setVisibility(active ? View.GONE : View.VISIBLE);
             }
-            if (btnConfigureScan != null) btnConfigureScan.setEnabled(!active);
             if (btnCancelScan != null) btnCancelScan.setVisibility(active ? View.VISIBLE : View.GONE);
         });
 

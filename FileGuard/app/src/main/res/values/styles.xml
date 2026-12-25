@@ -153,20 +153,41 @@
         <item name="trackCornerRadius">4dp</item>
     </style>
 
+    <!-- Text Appearances for Bottom Nav -->
+    <style name="TextAppearance.FileGuard.BottomNav.Active" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/accent_primary</item>
+    </style>
+
+    <style name="TextAppearance.FileGuard.BottomNav.Inactive" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
     <!-- Bottom Navigation -->
     <style name="Widget.FileGuard.BottomNav" parent="Widget.Material3.BottomNavigationView">
         <item name="android:background">@color/bg_secondary</item>
         <item name="itemIconTint">@color/selector_nav_color</item>
         <item name="itemTextColor">@color/selector_nav_color</item>
         <item name="itemIconSize">@dimen/icon_standard</item>
+        <item name="itemTextAppearanceActive">@style/TextAppearance.FileGuard.BottomNav.Active</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.FileGuard.BottomNav.Inactive</item>
         <item name="itemActiveIndicatorStyle">@style/Widget.FileGuard.BottomNav.ActiveIndicator</item>
+        <item name="itemRippleColor">@color/accent_primary_soft</item>
         <item name="labelVisibilityMode">labeled</item>
+        <item name="elevation">0dp</item>
     </style>
 
     <style name="Widget.FileGuard.BottomNav.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@color/nav_indicator</item>
-        <item name="android:width">56dp</item>
-        <item name="android:height">30dp</item>
+        <item name="android:width">64dp</item>
+        <item name="android:height">32dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.FileGuard.BottomNavIndicator</item>
+    </style>
+
+    <style name="ShapeAppearance.FileGuard.BottomNavIndicator" parent="ShapeAppearance.Material3.Corner.Full">
+        <item name="cornerSize">16dp</item>
     </style>
 
     <!-- Dialogs & Bottom Sheets -->

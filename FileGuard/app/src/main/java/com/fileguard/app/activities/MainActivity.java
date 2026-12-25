@@ -1,5 +1,6 @@
 package com.fileguard.app.activities;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Toast;
 
@@ -14,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.FragmentManager;
 
 import com.fileguard.app.R;
+import com.fileguard.app.fragments.NotificationsBottomSheet;
 import com.fileguard.app.security.AppLockManager;
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.navigation.AppNavigator;
@@ -43,14 +45,20 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         AppLockManager lockManager = new AppLockManager(this);
         if (lockManager.isEnabled() && (savedInstanceState == null || lockManager.shouldLockOnResume())) {
-            startActivity(new android.content.Intent(this, AppLockActivity.class));
+            startActivity(new Intent(this, AppLockActivity.class));
         }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, 0);
+            return insets;
+        });
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.bottom_navigation), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(0, 0, 0, systemBars.bottom);
             return insets;
         });
 
@@ -78,6 +86,22 @@ public class MainActivity extends AppCompatActivity {
             navigator.navigateTo(NavigationDestination.HOME);
         }
         updateBackCallbackState();
+        checkOpenNotificationsExtra(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        checkOpenNotificationsExtra(intent);
+    }
+
+    private void checkOpenNotificationsExtra(Intent intent) {
+        if (intent != null && intent.getBooleanExtra("extra_open_notifications", false)) {
+            intent.removeExtra("extra_open_notifications");
+            NotificationsBottomSheet bottomSheet = new NotificationsBottomSheet();
+            bottomSheet.show(getSupportFragmentManager(), "NotificationsBottomSheet");
+        }
     }
 
     @Override
@@ -85,7 +109,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         AppLockManager lockManager = new AppLockManager(this);
         if (lockManager.isEnabled() && lockManager.shouldLockOnResume()) {
-            startActivity(new android.content.Intent(this, AppLockActivity.class));
+            startActivity(new Intent(this, AppLockActivity.class));
         }
     }
 
