@@ -46,18 +46,26 @@ public final class IntrusionCaptureManager {
     private static final int NOTIFICATION_ID = 4201;
     private static final String PREFS = "fileguard_intrusion";
     private static final String WRONG_ATTEMPTS = "wrong_attempts";
+    private static final String LAST_TARGET_FILE = "last_target_file";
 
     public interface OnCaptureCompleteListener {
         void onCaptureComplete(File captureFile, Bitmap photo);
     }
 
-    public static boolean handleWrongPassword(Context context) {
+    public static boolean handleWrongPassword(Context context, String targetFileName) {
         if (context == null) return false;
         AppLockManager lockManager = new AppLockManager(context);
 
+        String safeFileName = (targetFileName != null && !targetFileName.trim().isEmpty())
+                ? targetFileName.trim()
+                : "Protected File";
+
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int count = prefs.getInt(WRONG_ATTEMPTS, 0) + 1;
-        prefs.edit().putInt(WRONG_ATTEMPTS, count).apply();
+        prefs.edit()
+                .putInt(WRONG_ATTEMPTS, count)
+                .putString(LAST_TARGET_FILE, safeFileName)
+                .apply();
 
         // Trigger ONLY after 2 failed attempts
         if (count < 2) {
@@ -67,7 +75,7 @@ public final class IntrusionCaptureManager {
         Runnable performLockAndNotifyAction = () -> {
             if (hasCameraPermission(context)) {
                 captureSilentSelfie(context, (captureFile, photo) -> new Handler(Looper.getMainLooper()).post(() -> {
-                    showNotificationWithPhoto(context, count, photo);
+                    showNotificationWithPhoto(context, count, photo, safeFileName);
 
                     if (lockManager.isEnabled()) {
                         lockManager.markBackgrounded();
@@ -77,7 +85,7 @@ public final class IntrusionCaptureManager {
                     }
                 }));
             } else {
-                showNotificationWithPhoto(context, count, null);
+                showNotificationWithPhoto(context, count, null, safeFileName);
                 if (lockManager.isEnabled()) {
                     lockManager.markBackgrounded();
                     Intent lockIntent = new Intent(context, AppLockActivity.class);
@@ -96,8 +104,16 @@ public final class IntrusionCaptureManager {
         return true;
     }
 
+    public static boolean handleWrongPassword(Context context) {
+        return handleWrongPassword(context, "Protected File");
+    }
+
     public static boolean onWrongPassword(Context context) {
         return handleWrongPassword(context);
+    }
+
+    public static boolean onWrongPassword(Context context, String targetFileName) {
+        return handleWrongPassword(context, targetFileName);
     }
 
     public static void reset(Context context) {
@@ -124,6 +140,12 @@ public final class IntrusionCaptureManager {
         if (files == null || files.length == 0) return null;
         Arrays.sort(files, (f1, f2) -> Long.compare(f2.lastModified(), f1.lastModified()));
         return files[0];
+    }
+
+    public static String getLatestAttemptedFile(Context context) {
+        if (context == null) return "Protected File";
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(LAST_TARGET_FILE, "Protected File");
     }
 
     public static boolean hasCameraPermission(Context context) {
@@ -263,7 +285,7 @@ public final class IntrusionCaptureManager {
         return new File(directory, "intrusion_" + System.currentTimeMillis() + ".jpg");
     }
 
-    private static void showNotificationWithPhoto(Context context, int count, Bitmap photo) {
+    private static void showNotificationWithPhoto(Context context, int count, Bitmap photo, String targetFileName) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
@@ -289,10 +311,14 @@ public final class IntrusionCaptureManager {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        String displayName = (targetFileName != null && !targetFileName.trim().isEmpty())
+                ? targetFileName.trim()
+                : "Protected File";
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_security)
                 .setContentTitle("Intruder Selfie Captured!")
-                .setContentText("Unauthorized unlock attempt detected (" + count + " failed tries).")
+                .setContentText("Attempted file: " + displayName + " (" + count + " failed tries)")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setContentIntent(pendingIntent)
@@ -303,8 +329,8 @@ public final class IntrusionCaptureManager {
                    .setStyle(new NotificationCompat.BigPictureStyle()
                            .bigPicture(photo)
                            .bigLargeIcon((Bitmap) null)
-                           .setBigContentTitle("Intruder Photo Captured")
-                           .setSummaryText("Face photo captured after " + count + " failed attempts"));
+                           .setBigContentTitle("Intruder Photo: " + displayName)
+                           .setSummaryText("Target: " + displayName + " • " + count + " failed attempts"));
         }
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build());

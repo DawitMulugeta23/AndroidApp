@@ -51,6 +51,15 @@
                 android:textColor="@color/status_error" />
 
             <TextView
+                android:id="@+id/tv_attempted_file_name"
+                style="@style/TextAppearance.FileGuard.CardHeading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Target File: Protected File"
+                android:textColor="@color/accent_primary" />
+
+            <TextView
                 android:id="@+id/tv_intrusion_time"
                 style="@style/TextAppearance.FileGuard.Supporting"
                 android:layout_width="match_parent"

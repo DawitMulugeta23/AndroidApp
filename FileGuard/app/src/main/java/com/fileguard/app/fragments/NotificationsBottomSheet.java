@@ -30,6 +30,7 @@ public class NotificationsBottomSheet extends BottomSheetDialogFragment {
 
     private View cardIntrusion;
     private ImageView ivCapturedPhoto;
+    private TextView tvAttemptedFile;
     private TextView tvIntrusionTime;
     private MaterialButton btnRemoveNotification;
     private View emptyState;
@@ -46,6 +47,7 @@ public class NotificationsBottomSheet extends BottomSheetDialogFragment {
 
         cardIntrusion = view.findViewById(R.id.card_intrusion_alert);
         ivCapturedPhoto = view.findViewById(R.id.iv_captured_photo);
+        tvAttemptedFile = view.findViewById(R.id.tv_attempted_file_name);
         tvIntrusionTime = view.findViewById(R.id.tv_intrusion_time);
         btnRemoveNotification = view.findViewById(R.id.btn_remove_notification);
         emptyState = view.findViewById(R.id.layout_notifications_empty);
@@ -70,6 +72,10 @@ public class NotificationsBottomSheet extends BottomSheetDialogFragment {
             Bitmap bitmap = BitmapFactory.decodeFile(photoFile.getAbsolutePath());
             if (bitmap != null) {
                 if (ivCapturedPhoto != null) ivCapturedPhoto.setImageBitmap(bitmap);
+                String fileName = IntrusionCaptureManager.getLatestAttemptedFile(requireContext());
+                if (tvAttemptedFile != null) {
+                    tvAttemptedFile.setText("Target File: " + fileName);
+                }
                 if (tvIntrusionTime != null) {
                     String timeStr = new SimpleDateFormat("MMM dd, yyyy - hh:mm a", Locale.getDefault())
                             .format(new Date(photoFile.lastModified()));

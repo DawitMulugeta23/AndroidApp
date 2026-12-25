@@ -1428,14 +1428,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                         Toast.makeText(requireContext(), item.getName() + " unlocked", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
-                        if (IntrusionCaptureManager.onWrongPassword(requireContext())
-                                && IntrusionCaptureManager.hasCameraPermission(requireContext())) {
-                            Toast.makeText(requireContext(),
-                                    "A consented front-camera capture cannot be hidden by FileGuard.",
-                                    Toast.LENGTH_LONG).show();
-                        } else if (!IntrusionCaptureManager.hasCameraPermission(requireContext())) {
-                            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 4201);
-                        }
+                        IntrusionCaptureManager.handleWrongPassword(requireContext(), item.getName());
                     }
                     java.util.Arrays.fill(pwd, '\0');
                 })
@@ -1458,12 +1451,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                     char[] pwd = password.getText().toString().toCharArray();
                     if (!lockedItemsStore.verify(itemUriString(item), item.getPath(), pwd)) {
                         Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
-                        if (IntrusionCaptureManager.onWrongPassword(requireContext())
-                                && IntrusionCaptureManager.hasCameraPermission(requireContext())) {
-                            Toast.makeText(requireContext(),
-                                    "A consented front-camera capture cannot be hidden by FileGuard.",
-                                    Toast.LENGTH_LONG).show();
-                        }
+                        IntrusionCaptureManager.handleWrongPassword(requireContext(), item.getName());
                     } else if (item.isDirectory()) {
                         IntrusionCaptureManager.reset(requireContext());
                         navigateIntoDirectory(item);

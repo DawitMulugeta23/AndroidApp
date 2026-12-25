@@ -851,14 +851,7 @@ public class FileEncryptionFragment extends BaseFragment {
                         startVaultUnlock(item, value.clone());
                     } else {
                         Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
-                        if (IntrusionCaptureManager.onWrongPassword(requireContext())
-                                && IntrusionCaptureManager.hasCameraPermission(requireContext())) {
-                            Toast.makeText(requireContext(),
-                                    "A consented front-camera capture cannot be hidden by FileGuard.",
-                                    Toast.LENGTH_LONG).show();
-                        } else if (!IntrusionCaptureManager.hasCameraPermission(requireContext())) {
-                            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 4201);
-                        }
+                        IntrusionCaptureManager.handleWrongPassword(requireContext(), item.name);
                     }
                     java.util.Arrays.fill(value, '\0');
                 })
