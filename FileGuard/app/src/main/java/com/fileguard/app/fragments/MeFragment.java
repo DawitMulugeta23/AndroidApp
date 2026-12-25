@@ -25,6 +25,7 @@ import com.fileguard.app.activities.MainActivity;
 import com.fileguard.app.navigation.NavigationDestination;
 import com.fileguard.app.security.AppLockManager;
 import com.fileguard.app.security.IntrusionCaptureManager;
+import com.fileguard.app.security.SavedPasswordsStore;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -114,41 +115,91 @@ public class MeFragment extends BaseFragment {
         autoLock.setText("Auto lock: " + autoLockLabel(lockManager.getAutoLockSeconds()));
         autoLock.setOnClickListener(v -> showAutoLockDialog(autoLock));
 
-        view.findViewById(R.id.btn_me_password_save).setOnClickListener(v -> openPasswordSaveWithAppLockCheck());
+        view.findViewById(R.id.btn_me_password_save).setOnClickListener(v -> openPasswordSaveWithOwnPassword());
         view.findViewById(R.id.btn_me_recycle).setOnClickListener(v -> navigate(NavigationDestination.RECYCLE_BIN));
     }
 
-    private void openPasswordSaveWithAppLockCheck() {
-        if (!hasCredential("password_hash")) {
-            Toast.makeText(requireContext(),
-                    "Please set an App Lock password first to protect Password Save.",
-                    Toast.LENGTH_LONG).show();
-            promptPassword("Set app lock password", lockManager::setPassword, this::promptAppLockForPasswordSave);
+    private void openPasswordSaveWithOwnPassword() {
+        SavedPasswordsStore store = new SavedPasswordsStore(requireContext());
+        if (!store.hasAccessPassword()) {
+            promptSetupPasswordSavePassword(store);
             return;
         }
-        promptAppLockForPasswordSave();
+        promptVerifyPasswordSavePassword(store);
     }
 
-    private void promptAppLockForPasswordSave() {
+    private void promptSetupPasswordSavePassword(SavedPasswordsStore store) {
+        android.widget.LinearLayout container = new android.widget.LinearLayout(requireContext());
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        TextInputLayout tilPwd = new TextInputLayout(requireContext());
+        tilPwd.setHint("New Password Save password");
+        tilPwd.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        TextInputEditText etPwd = new TextInputEditText(tilPwd.getContext());
+        etPwd.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        tilPwd.addView(etPwd);
+
+        TextInputLayout tilConfirm = new TextInputLayout(requireContext());
+        tilConfirm.setHint("Confirm Password Save password");
+        tilConfirm.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        TextInputEditText etConfirm = new TextInputEditText(tilConfirm.getContext());
+        etConfirm.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        tilConfirm.addView(etConfirm);
+
+        container.addView(tilPwd);
+        container.addView(tilConfirm);
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Create Password Save Password")
+                .setMessage("Set a dedicated password to protect and reveal your saved passwords.")
+                .setView(container)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save & Open", null)
+                .create();
+
+        dialog.setOnShowListener(d -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            tilPwd.setError(null);
+            tilConfirm.setError(null);
+            char[] pwd = readEditableChars(etPwd.getText());
+            char[] confirm = readEditableChars(etConfirm.getText());
+            if (pwd.length < 4) {
+                tilPwd.setError("Password must be at least 4 characters");
+            } else if (!java.util.Arrays.equals(pwd, confirm)) {
+                tilConfirm.setError("Passwords do not match");
+            } else if (store.setAccessPassword(pwd)) {
+                java.util.Arrays.fill(pwd, '\0');
+                java.util.Arrays.fill(confirm, '\0');
+                dialog.dismiss();
+                Toast.makeText(requireContext(), "Password Save password created", Toast.LENGTH_SHORT).show();
+                navigate(NavigationDestination.SAVED_PASSWORDS);
+                return;
+            } else {
+                Toast.makeText(requireContext(), "Unable to save password", Toast.LENGTH_SHORT).show();
+            }
+            java.util.Arrays.fill(pwd, '\0');
+            java.util.Arrays.fill(confirm, '\0');
+        }));
+        dialog.show();
+    }
+
+    private void promptVerifyPasswordSavePassword(SavedPasswordsStore store) {
         TextInputLayout layout = new TextInputLayout(requireContext());
-        layout.setHint("App lock password");
+        layout.setHint("Password Save password");
         layout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
         TextInputEditText input = new TextInputEditText(layout.getContext());
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         layout.addView(input);
 
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Verify App Lock Password")
-                .setMessage("Enter your App Lock password to open Password Save.")
+                .setTitle("Unlock Password Save")
+                .setMessage("Enter your Password Save password to continue.")
                 .setView(layout)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Unlock", (d, w) -> {
-                    android.text.Editable editable = input.getText();
-                    char[] password = new char[editable != null ? editable.length() : 0];
-                    if (editable != null) {
-                        editable.getChars(0, editable.length(), password, 0);
-                    }
-                    if (lockManager.verifyPassword(password)) {
+                    char[] password = readEditableChars(input.getText());
+                    if (store.verifyAccessPassword(password)) {
                         IntrusionCaptureManager.reset(requireContext());
                         navigate(NavigationDestination.SAVED_PASSWORDS);
                     } else {
@@ -158,6 +209,14 @@ public class MeFragment extends BaseFragment {
                     java.util.Arrays.fill(password, '\0');
                 })
                 .show();
+    }
+
+    private char[] readEditableChars(android.text.Editable editable) {
+        char[] chars = new char[editable != null ? editable.length() : 0];
+        if (editable != null) {
+            editable.getChars(0, editable.length(), chars, 0);
+        }
+        return chars;
     }
 
     private void updateCameraPermissionUi(boolean granted) {

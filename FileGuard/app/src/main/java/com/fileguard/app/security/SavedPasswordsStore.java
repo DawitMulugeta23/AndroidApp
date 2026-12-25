@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Base64;
 
+import com.fileguard.app.security.passwordhouse.PasswordKeyDerivation;
 import com.fileguard.app.utils.AppLogger;
 
 import org.json.JSONArray;
@@ -30,6 +31,9 @@ public final class SavedPasswordsStore {
     private static final String TAG = "SavedPasswordsStore";
     private static final String PREFS = "fileguard_saved_passwords";
     private static final String KEY_ENTRIES = "entries";
+    private static final String KEY_ACCESS_SALT = "access_salt";
+    private static final String KEY_ACCESS_HASH = "access_hash";
+    private static final String KEY_ACCESS_ITERATIONS = "access_iterations";
     private static final String CIPHER_TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int GCM_TAG_BITS = 128;
 
@@ -65,6 +69,78 @@ public final class SavedPasswordsStore {
     public SavedPasswordsStore(Context context) {
         this.prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.keyStoreManager = new KeyStoreManager();
+    }
+
+    public boolean hasAccessPassword() {
+        return !prefs.getString(KEY_ACCESS_SALT, "").isEmpty()
+                && !prefs.getString(KEY_ACCESS_HASH, "").isEmpty();
+    }
+
+    public boolean setAccessPassword(char[] password) {
+        if (password == null || password.length == 0) {
+            return false;
+        }
+        byte[] hash = null;
+        try {
+            byte[] salt = PasswordKeyDerivation.generateSalt();
+            int iterations = PasswordKeyDerivation.DEFAULT_ITERATIONS;
+            hash = hashAccessPassword(password, salt, iterations);
+            prefs.edit()
+                    .putString(KEY_ACCESS_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .putString(KEY_ACCESS_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+                    .putInt(KEY_ACCESS_ITERATIONS, iterations)
+                    .apply();
+            return true;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed saving Password Save access password", e);
+            return false;
+        } finally {
+            if (hash != null) {
+                Arrays.fill(hash, (byte) 0);
+            }
+        }
+    }
+
+    public boolean verifyAccessPassword(char[] password) {
+        if (password == null || password.length == 0) {
+            return false;
+        }
+        String saltB64 = prefs.getString(KEY_ACCESS_SALT, "");
+        String hashB64 = prefs.getString(KEY_ACCESS_HASH, "");
+        if (saltB64.isEmpty() || hashB64.isEmpty()) {
+            return false;
+        }
+        int iterations = Math.max(1000, prefs.getInt(KEY_ACCESS_ITERATIONS, PasswordKeyDerivation.DEFAULT_ITERATIONS));
+        byte[] computed = null;
+        try {
+            byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
+            byte[] stored = Base64.decode(hashB64, Base64.NO_WRAP);
+            computed = hashAccessPassword(password, salt, iterations);
+            return constantTimeEquals(computed, stored);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed verifying Password Save access password", e);
+            return false;
+        } finally {
+            if (computed != null) {
+                Arrays.fill(computed, (byte) 0);
+            }
+        }
+    }
+
+    public static byte[] hashAccessPassword(char[] password, byte[] salt, int iterations) throws Exception {
+        SecretKey key = PasswordKeyDerivation.deriveKey(password, salt, iterations);
+        return key.getEncoded();
+    }
+
+    public static boolean constantTimeEquals(byte[] left, byte[] right) {
+        if (left == null || right == null || left.length != right.length) {
+            return false;
+        }
+        int diff = 0;
+        for (int i = 0; i < left.length; i++) {
+            diff |= left[i] ^ right[i];
+        }
+        return diff == 0;
     }
 
     public boolean saveEntry(String title, char[] password) {

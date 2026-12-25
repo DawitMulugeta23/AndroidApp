@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.fileguard.app.R;
+import com.fileguard.app.security.IntrusionCaptureManager;
 import com.fileguard.app.security.SavedPasswordsStore;
 import com.fileguard.app.security.passwordhouse.ClipboardProtectionManager;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -25,8 +26,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Screen reached from Me -> Password Save after re-verifying the App Lock password.
- * Lets users dynamically save Title + Password entries encrypted with Android Keystore AES-256-GCM.
+ * Screen reached from Me -> Password Save after verifying its dedicated Password Save password.
+ * Lets users dynamically save Title + Password entries encrypted with Android Keystore AES-256-GCM,
+ * and re-verifies the Password Save password before revealing or copying any saved password.
  */
 public class SavedPasswordsFragment extends BaseFragment {
 
@@ -134,26 +136,29 @@ public class SavedPasswordsFragment extends BaseFragment {
                     tvPassword.setText("••••••••");
                     btnToggle.setImageResource(R.drawable.ic_visibility);
                 } else {
-                    String decrypted = store.decryptPassword(item);
-                    if (decrypted != null) {
-                        revealed[0] = true;
-                        tvPassword.setText(decrypted);
-                        btnToggle.setImageResource(R.drawable.ic_visibility_off);
-                    } else {
-                        Toast.makeText(getContext(), "Unable to decrypt password", Toast.LENGTH_SHORT).show();
-                    }
+                    promptPasswordSaveAccess("View Password for " + item.title, item.title, () -> {
+                        String decrypted = store.decryptPassword(item);
+                        if (decrypted != null) {
+                            revealed[0] = true;
+                            tvPassword.setText(decrypted);
+                            btnToggle.setImageResource(R.drawable.ic_visibility_off);
+                        } else {
+                            Toast.makeText(getContext(), "Unable to decrypt password", Toast.LENGTH_SHORT).show();
+                        }
+                    });
                 }
             });
 
-            btnCopy.setOnClickListener(v -> {
-                String decrypted = store.decryptPassword(item);
-                if (decrypted != null) {
-                    ClipboardProtectionManager.copyToClipboard(getContext(), item.title, decrypted);
-                    Toast.makeText(getContext(), "Password copied (auto-clears in 30s)", Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(getContext(), "Unable to decrypt password", Toast.LENGTH_SHORT).show();
-                }
-            });
+            btnCopy.setOnClickListener(v ->
+                    promptPasswordSaveAccess("Copy Password for " + item.title, item.title, () -> {
+                        String decrypted = store.decryptPassword(item);
+                        if (decrypted != null) {
+                            ClipboardProtectionManager.copyToClipboard(getContext(), item.title, decrypted);
+                            Toast.makeText(getContext(), "Password copied (auto-clears in 30s)", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(getContext(), "Unable to decrypt password", Toast.LENGTH_SHORT).show();
+                        }
+                    }));
 
             btnDelete.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireContext())
                     .setTitle("Delete Saved Password?")
@@ -168,6 +173,34 @@ public class SavedPasswordsFragment extends BaseFragment {
 
             listContainer.addView(row);
         }
+    }
+
+    private void promptPasswordSaveAccess(String dialogTitle, String targetLabel, Runnable onVerified) {
+        if (getContext() == null) return;
+        TextInputLayout layout = new TextInputLayout(requireContext());
+        layout.setHint("Password Save password");
+        layout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        TextInputEditText input = new TextInputEditText(layout.getContext());
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        layout.addView(input);
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(dialogTitle)
+                .setMessage("Enter your Password Save password to access the actual password.")
+                .setView(layout)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .setPositiveButton("Verify", (d, w) -> {
+                    char[] entered = readChars(input);
+                    if (store.verifyAccessPassword(entered)) {
+                        IntrusionCaptureManager.reset(requireContext());
+                        if (onVerified != null) onVerified.run();
+                    } else {
+                        Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
+                        IntrusionCaptureManager.handleWrongPassword(requireContext(), "Password Save: " + targetLabel);
+                    }
+                    Arrays.fill(entered, '\0');
+                })
+                .show();
     }
 
     private char[] readChars(TextInputEditText editText) {

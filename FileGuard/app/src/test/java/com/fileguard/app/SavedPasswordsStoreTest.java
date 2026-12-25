@@ -76,4 +76,17 @@ public class SavedPasswordsStoreTest {
             // Authentication tag rejected tampering as required
         }
     }
+
+    @Test
+    public void testDedicatedAccessPasswordHashingAndVerification() throws Exception {
+        byte[] salt = com.fileguard.app.security.passwordhouse.PasswordKeyDerivation.generateSalt();
+        int iterations = 10000;
+        byte[] hash = SavedPasswordsStore.hashAccessPassword("OwnVault#1".toCharArray(), salt, iterations);
+        byte[] same = SavedPasswordsStore.hashAccessPassword("OwnVault#1".toCharArray(), salt, iterations);
+        byte[] wrong = SavedPasswordsStore.hashAccessPassword("WrongPass!".toCharArray(), salt, iterations);
+
+        assertTrue(SavedPasswordsStore.constantTimeEquals(hash, same));
+        assertFalse(SavedPasswordsStore.constantTimeEquals(hash, wrong));
+        assertFalse(SavedPasswordsStore.constantTimeEquals(hash, null));
+    }
 }
