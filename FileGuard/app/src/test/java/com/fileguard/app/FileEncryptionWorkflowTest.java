@@ -410,4 +410,28 @@ public class FileEncryptionWorkflowTest {
         session.onSuccess("Decryption completed: secret.txt");
         assertEquals(CryptoOperationState.SUCCESS, session.getState());
     }
+
+    @Test
+    public void testAlreadyEncryptedFileNameDetection() {
+        assertTrue(CryptoWorkflowHelper.isAlreadyEncryptedFileName("report.pdf.fgenc"));
+        assertTrue(CryptoWorkflowHelper.isAlreadyEncryptedFileName("BACKUP.FGENC"));
+        assertTrue(CryptoWorkflowHelper.isAlreadyEncryptedFileName("legacy.enc"));
+        assertTrue(CryptoWorkflowHelper.isAlreadyEncryptedFileName("notes.TXT.ENC"));
+        assertFalse(CryptoWorkflowHelper.isAlreadyEncryptedFileName("report.pdf"));
+        assertFalse(CryptoWorkflowHelper.isAlreadyEncryptedFileName("encoder.txt"));
+        assertFalse(CryptoWorkflowHelper.isAlreadyEncryptedFileName(""));
+        assertFalse(CryptoWorkflowHelper.isAlreadyEncryptedFileName(null));
+    }
+
+    @Test
+    public void testClearSelectionResetsSessionState() throws Exception {
+        File f = tempFolder.newFile("photo.jpg");
+        CryptoWorkflowSession session = new CryptoWorkflowSession();
+        session.selectSource(makeSource("photo.jpg", f, false), true, true);
+        assertTrue(session.hasSelectedFile());
+
+        session.clearSelection();
+        assertFalse(session.hasSelectedFile());
+        assertEquals(CryptoOperationState.NO_FILE_SELECTED, session.getState());
+    }
 }

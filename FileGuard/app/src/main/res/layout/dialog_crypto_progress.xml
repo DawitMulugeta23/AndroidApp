@@ -1,34 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="@dimen/spacing_large">
+    android:paddingStart="@dimen/spacing_large"
+    android:paddingTop="@dimen/spacing_normal"
+    android:paddingEnd="@dimen/spacing_large"
+    android:paddingBottom="@dimen/spacing_normal">
+
+    <TextView
+        android:id="@+id/tv_crypto_progress_title"
+        style="@style/TextAppearance.FileGuard.ScreenTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Processing"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tv_crypto_progress_phase"
+        style="@style/TextAppearance.FileGuard.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_xs"
+        android:text="Preparing"
+        android:textAllCaps="true" />
 
     <TextView
         android:id="@+id/tv_crypto_progress_message"
         style="@style/TextAppearance.FileGuard.Body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_small"
         android:text="Processing..." />
 
-    <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/progress_crypto_dialog"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/spacing_normal"
-        android:indeterminate="false"
-        android:max="100"
-        android:progress="0" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/tv_crypto_progress_percent"
-        style="@style/TextAppearance.FileGuard.Caption"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_xs"
-        android:gravity="end"
-        android:text="0%" />
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progress_crypto_dialog"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            app:trackCornerRadius="@dimen/spacing_xs"
+            app:trackThickness="8dp" />
+
+        <TextView
+            android:id="@+id/tv_crypto_progress_percent"
+            style="@style/TextAppearance.FileGuard.ScreenTitle"
+            android:layout_width="64dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_normal"
+            android:gravity="end"
+            android:text="0%"
+            android:textStyle="bold" />
+    </LinearLayout>
 
 </LinearLayout>

@@ -200,8 +200,9 @@ public class FileDecryptionManager {
                 siblingPartFile = null;
                 cleanTemp(stagedFile);
 
-                FileEncryptionManager.logSafe(repository, sourceName, targetFileName, "DECRYPT", sourceSize, "SUCCESS", startTime, null);
-                return new DecryptionResult(true, Uri.fromFile(targetFile), targetFileName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
+                Uri targetUri = Uri.fromFile(targetFile);
+                FileEncryptionManager.logSafeWithUri(repository, sourceName, targetFileName, "DECRYPT", stageResult.getDecryptedSizeBytes(), "SUCCESS", startTime, null, targetUri.toString());
+                return new DecryptionResult(true, targetUri, targetFileName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
             } else {
                 Uri resolvedDirUri = FileEncryptionManager.resolveTreeDirectoryUri(context, destinationFolderUri);
                 DocumentFile destDir = resolvedDirUri != null ? DocumentFile.fromSingleUri(context, resolvedDirUri) : null;
@@ -253,7 +254,7 @@ public class FileDecryptionManager {
                 createdSafFile = null;
                 cleanTemp(stagedFile);
 
-                FileEncryptionManager.logSafe(repository, sourceName, finalName, "DECRYPT", sourceSize, "SUCCESS", startTime, null);
+                FileEncryptionManager.logSafeWithUri(repository, sourceName, finalName, "DECRYPT", stageResult.getDecryptedSizeBytes(), "SUCCESS", startTime, null, finalUri.toString());
                 return new DecryptionResult(true, finalUri, finalName, stageResult.getOriginalMimeType(), stageResult.getDecryptedSizeBytes(), System.currentTimeMillis() - startTime, null);
             }
         } catch (OutOfMemoryError oom) {

@@ -18,6 +18,10 @@ public class DashboardData {
     private final int encryptedFilesCount;
     private final List<FileOperationEntity> recentOperations;
     private final boolean isKeyStoreActive;
+    private final int documentCount;
+    private final int imageCount;
+    private final int audioCount;
+    private final int otherCount;
 
     public DashboardData(StorageStatsHelper.StorageInfo storageInfo,
                          int indexedFilesCount,
@@ -25,7 +29,11 @@ public class DashboardData {
                          int similarFilesCount,
                          int encryptedFilesCount,
                          List<FileOperationEntity> recentOperations,
-                         boolean isKeyStoreActive) {
+                         boolean isKeyStoreActive,
+                         int documentCount,
+                         int imageCount,
+                         int audioCount,
+                         int otherCount) {
         this.storageInfo = storageInfo;
         this.indexedFilesCount = indexedFilesCount;
         this.exactDuplicatesCount = exactDuplicatesCount;
@@ -33,6 +41,10 @@ public class DashboardData {
         this.encryptedFilesCount = encryptedFilesCount;
         this.recentOperations = recentOperations;
         this.isKeyStoreActive = isKeyStoreActive;
+        this.documentCount = documentCount;
+        this.imageCount = imageCount;
+        this.audioCount = audioCount;
+        this.otherCount = otherCount;
     }
 
     public StorageStatsHelper.StorageInfo getStorageInfo() {
@@ -62,4 +74,9 @@ public class DashboardData {
     public boolean isKeyStoreActive() {
         return isKeyStoreActive;
     }
+
+    public int getDocumentCount() { return documentCount; }
+    public int getImageCount() { return imageCount; }
+    public int getAudioCount() { return audioCount; }
+    public int getOtherCount() { return otherCount; }
 }

@@ -14,8 +14,8 @@ import com.fileguard.app.fragments.PasswordHouseFragment;
 import com.fileguard.app.fragments.PrivateVaultFragment;
 import com.fileguard.app.fragments.RecentFilesFragment;
 import com.fileguard.app.fragments.RecycleBinFragment;
-import com.fileguard.app.fragments.SecurityCenterFragment;
 import com.fileguard.app.fragments.SettingsFragment;
+import com.fileguard.app.fragments.MeFragment;
 import com.fileguard.app.fragments.StorageAnalyticsFragment;
 import com.fileguard.app.fragments.StorageAnalyzerFragment;
 import com.fileguard.app.security.fileencryption.CryptoOperationMode;
@@ -64,8 +64,9 @@ public class AppNavigator {
         return destination == NavigationDestination.HOME ||
                destination == NavigationDestination.FILES ||
                destination == NavigationDestination.DUPLICATES ||
-               destination == NavigationDestination.PASSWORD_HOUSE ||
-               destination == NavigationDestination.SECURITY;
+               destination == NavigationDestination.SECURITY ||
+               destination == NavigationDestination.ME ||
+               destination == NavigationDestination.PASSWORD_HOUSE;
     }
 
     private BaseFragment createFragmentForDestination(NavigationDestination destination) {
@@ -76,10 +77,12 @@ public class AppNavigator {
                 return new FileBrowserFragment();
             case DUPLICATES:
                 return new DuplicateDetectionFragment();
+            case SECURITY:
+                return FileEncryptionFragment.newInstance(CryptoOperationMode.ENCRYPT, "", "", "", "", 0L, "");
+            case ME:
+                return new MeFragment();
             case PASSWORD_HOUSE:
                 return new PasswordHouseFragment();
-            case SECURITY:
-                return new SecurityCenterFragment();
             case STORAGE_ANALYZER:
                 return new StorageAnalyzerFragment();
             case STORAGE_ANALYTICS:

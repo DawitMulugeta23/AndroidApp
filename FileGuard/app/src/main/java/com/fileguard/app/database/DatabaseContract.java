@@ -379,6 +379,7 @@ public final class DatabaseContract {
         public static final String COLUMN_STARTED_AT = "started_at";
         public static final String COLUMN_COMPLETED_AT = "completed_at";
         public static final String COLUMN_ERROR_CODE = "error_code";
+        public static final String COLUMN_DESTINATION_URI = "destination_uri";
 
         public static final String CREATE_TABLE_SQL =
                 "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
@@ -392,7 +393,8 @@ public final class DatabaseContract {
                         COLUMN_OPERATION_STATUS + " TEXT NOT NULL, " +
                         COLUMN_STARTED_AT + " INTEGER NOT NULL, " +
                         COLUMN_COMPLETED_AT + " INTEGER NOT NULL, " +
-                        COLUMN_ERROR_CODE + " TEXT);";
+                        COLUMN_ERROR_CODE + " TEXT, " +
+                        COLUMN_DESTINATION_URI + " TEXT);";
     }
 
     public static final class PrivateVaultFilesTable {

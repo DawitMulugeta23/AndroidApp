@@ -14,6 +14,14 @@ public final class CryptoWorkflowHelper {
     public static final String LEGACY_ENCRYPTED_EXTENSION = ".enc";
     public static final int MIN_PASSWORD_LENGTH = 4;
 
+    public static boolean isAlreadyEncryptedFileName(String fileName) {
+        if (fileName == null || fileName.trim().isEmpty()) {
+            return false;
+        }
+        String lower = fileName.trim().toLowerCase(Locale.ROOT);
+        return lower.endsWith(DEFAULT_ENCRYPTED_EXTENSION) || lower.endsWith(LEGACY_ENCRYPTED_EXTENSION);
+    }
+
     private CryptoWorkflowHelper() {
     }
 

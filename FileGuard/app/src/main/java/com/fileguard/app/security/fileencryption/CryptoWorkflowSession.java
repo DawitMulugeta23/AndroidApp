@@ -221,6 +221,15 @@ public class CryptoWorkflowSession {
         }
     }
 
+    public synchronized void clearSelection() {
+        this.selectedSource = null;
+        this.selectedDestinationUri = null;
+        this.selectedDestinationPath = null;
+        this.proposedOutputFilename = null;
+        this.state = CryptoOperationState.NO_FILE_SELECTED;
+        this.statusMessage = "No file selected";
+    }
+
     public synchronized void onSuccess(String message) {
         this.state = CryptoOperationState.SUCCESS;
         this.statusMessage = message != null && !message.isEmpty() ? message : "Completed successfully";

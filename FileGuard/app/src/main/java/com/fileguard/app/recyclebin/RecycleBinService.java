@@ -41,6 +41,7 @@ public class RecycleBinService {
         VIDEOS,
         DOCUMENTS,
         AUDIO,
+        ENCRYPTED,
         OTHER
     }
 
@@ -104,6 +105,7 @@ public class RecycleBinService {
             }
         }
         String ext = extractExtension(filename);
+        if ("fgenc".equals(ext) || "enc".equals(ext)) return RecycleCategory.ENCRYPTED;
         if (IMAGE_EXTENSIONS.contains(ext)) return RecycleCategory.IMAGES;
         if (VIDEO_EXTENSIONS.contains(ext)) return RecycleCategory.VIDEOS;
         if (DOCUMENT_EXTENSIONS.contains(ext)) return RecycleCategory.DOCUMENTS;
@@ -324,6 +326,63 @@ public class RecycleBinService {
         }
     }
 
+    public static boolean moveFolderToRecycleBin(Context context, String sourcePath, String folderName) {
+        if (context == null || sourcePath == null || sourcePath.isEmpty()) return false;
+        File source = new File(sourcePath);
+        if (!source.exists() || !source.isDirectory()) return false;
+
+        File recycleDir = new File(context.getFilesDir(), "recycle_bin");
+        if (!recycleDir.exists() && !recycleDir.mkdirs()) return false;
+        String safeName = folderName != null ? folderName.replace('/', '_').replace('\\', '_') : "folder";
+        if (safeName.isEmpty()) safeName = "folder";
+        File recycleFolder = new File(recycleDir, "rec_" + System.currentTimeMillis() + "_" + safeName);
+
+        try {
+            copyDirectory(source, recycleFolder);
+            long size = directorySize(recycleFolder);
+            if (!deletePathRecursively(source)) {
+                deletePathRecursively(recycleFolder);
+                return false;
+            }
+            saveRecycleBinRecord(context, Uri.fromFile(source).toString(), recycleFolder.getAbsolutePath(),
+                    source.getAbsolutePath(), safeName, size, "");
+            return true;
+        } catch (Exception e) {
+            cleanupFile(recycleFolder);
+            AppLogger.e(TAG, "Error moving folder to Recycle Bin", e);
+            return false;
+        }
+    }
+
+    private static void copyDirectory(File source, File destination) throws Exception {
+        if (!destination.exists() && !destination.mkdirs()) throw new Exception("Cannot create Recycle Bin folder.");
+        File[] children = source.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            File target = new File(destination, child.getName());
+            if (child.isDirectory()) {
+                copyDirectory(child, target);
+            } else {
+                try (InputStream in = new FileInputStream(child);
+                     OutputStream out = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[BUFFER_SIZE];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                }
+            }
+        }
+    }
+
+    private static long directorySize(File directory) {
+        long size = 0;
+        File[] children = directory.listFiles();
+        if (children == null) return 0;
+        for (File child : children) {
+            size += child.isDirectory() ? directorySize(child) : child.length();
+        }
+        return size;
+    }
+
     /**
      * Pure-Java verified copy+delete helper usable in JVM unit tests without Android Context.
      */
@@ -388,7 +447,7 @@ public class RecycleBinService {
 
     private static void cleanupFile(File f) {
         if (f != null && f.exists()) {
-            try { f.delete(); } catch (Exception ignored) {}
+            try { deletePathRecursively(f); } catch (Exception ignored) {}
         }
     }
 

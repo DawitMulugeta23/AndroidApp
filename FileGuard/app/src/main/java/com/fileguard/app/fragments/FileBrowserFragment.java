@@ -42,9 +42,15 @@ import com.fileguard.app.models.FileSortOption;
 import com.fileguard.app.repositories.FavoriteRepositoryImpl;
 import com.fileguard.app.repositories.RecentFilesRepositoryImpl;
 import com.fileguard.app.security.fileencryption.CryptoOperationMode;
+import com.fileguard.app.security.fileencryption.FileEncryptionManager;
 import com.fileguard.app.services.FileOperationService;
 import com.fileguard.app.storage.StorageAccessManager;
 import com.fileguard.app.storage.StorageDeviceDetector;
+import com.fileguard.app.storage.StorageStatsHelper;
+import com.fileguard.app.vault.LockedItemsStore;
+import com.fileguard.app.vault.PhysicalVaultManager;
+import com.fileguard.app.security.IntrusionCaptureManager;
+import com.fileguard.app.recyclebin.RecycleBinService;
 import com.fileguard.app.utils.PermissionManager;
 import com.fileguard.app.viewmodels.FileBrowserViewModel;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -52,23 +58,30 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Shared FileGuard internal file browser supporting:
  *   - BROWSE: full file browsing and management
  *   - SOURCE_FILE_SELECTION: single file selection with no extension filtering
+ *   - MULTI_FILE_SELECTION: multiple file selection across folders with rectangle checkmark boxes
  *   - DESTINATION_FOLDER_SELECTION: single destination folder selection with proposed output display
  */
 public class FileBrowserFragment extends BaseFragment implements FileAdapter.FileItemListener {
+    private LockedItemsStore lockedItemsStore;
 
     public static final String ARG_BROWSER_MODE = "arg_browser_mode";
     public static final String ARG_REQUEST_KEY = "arg_request_key";
     public static final String ARG_PROPOSED_FILENAME = "arg_proposed_filename";
     public static final String ARG_INITIAL_DIR = "target_dir";
+    public static final String ARG_BLOCK_ENCRYPTED = "arg_block_encrypted";
 
     public static final String RESULT_CANCELLED = "result_cancelled";
     public static final String RESULT_SELECTED_URI = "result_selected_uri";
@@ -79,9 +92,17 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     public static final String RESULT_SELECTED_MIME = "result_selected_mime";
     public static final String RESULT_IS_DIRECTORY = "result_is_directory";
 
+    public static final String RESULT_SELECTED_URIS = "result_selected_uris";
+    public static final String RESULT_SELECTED_PATHS = "result_selected_paths";
+    public static final String RESULT_SELECTED_NAMES = "result_selected_names";
+    public static final String RESULT_SELECTED_LOCATIONS = "result_selected_locations";
+    public static final String RESULT_SELECTED_SIZES = "result_selected_sizes";
+    public static final String RESULT_SELECTED_MIMES = "result_selected_mimes";
+
     private FileBrowserMode browserMode = FileBrowserMode.BROWSE;
     private String requestKey = "";
     private String proposedOutputFilename = "";
+    private boolean blockEncryptedFiles = false;
 
     private FileBrowserViewModel viewModel;
     private FileAdapter fileAdapter;
@@ -139,10 +160,18 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     public static FileBrowserFragment newInstance(FileBrowserMode mode, String requestKey,
                                                   @Nullable String initialDir,
                                                   @Nullable String proposedFilename) {
+        return newInstance(mode, requestKey, initialDir, proposedFilename, false);
+    }
+
+    public static FileBrowserFragment newInstance(FileBrowserMode mode, String requestKey,
+                                                  @Nullable String initialDir,
+                                                  @Nullable String proposedFilename,
+                                                  boolean blockEncrypted) {
         FileBrowserFragment fragment = new FileBrowserFragment();
         Bundle args = new Bundle();
         args.putString(ARG_BROWSER_MODE, mode != null ? mode.name() : FileBrowserMode.BROWSE.name());
         args.putString(ARG_REQUEST_KEY, requestKey != null ? requestKey : "");
+        args.putBoolean(ARG_BLOCK_ENCRYPTED, blockEncrypted);
         if (initialDir != null && !initialDir.isEmpty()) {
             args.putString(ARG_INITIAL_DIR, initialDir);
         }
@@ -163,6 +192,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         readModeArguments();
+        lockedItemsStore = new LockedItemsStore(requireContext());
     }
 
     private void readModeArguments() {
@@ -171,6 +201,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             browserMode = FileBrowserMode.BROWSE;
             requestKey = "";
             proposedOutputFilename = "";
+            blockEncryptedFiles = false;
             return;
         }
         String modeName = args.getString(ARG_BROWSER_MODE, FileBrowserMode.BROWSE.name());
@@ -181,6 +212,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         }
         requestKey = args.getString(ARG_REQUEST_KEY, "");
         proposedOutputFilename = args.getString(ARG_PROPOSED_FILENAME, "");
+        blockEncryptedFiles = args.getBoolean(ARG_BLOCK_ENCRYPTED, false);
     }
 
     @Override
@@ -262,6 +294,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
 
     private boolean isSelectionMode() {
         return browserMode == FileBrowserMode.SOURCE_FILE_SELECTION
+                || browserMode == FileBrowserMode.MULTI_FILE_SELECTION
                 || browserMode == FileBrowserMode.DESTINATION_FOLDER_SELECTION;
     }
 
@@ -341,6 +374,28 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             if (tvPickerTitle != null) tvPickerTitle.setText("No file selected");
             if (tvPickerSubtitle != null) tvPickerSubtitle.setText("Tap a single file to select it");
             fileAdapter.setSingleSelectMode(true);
+            fileAdapter.setMultiFileSelectMode(false);
+            fileAdapter.setShowMoreButton(false);
+            fileAdapter.setDimFiles(false);
+        } else if (browserMode == FileBrowserMode.MULTI_FILE_SELECTION) {
+            if (toolbar != null) {
+                toolbar.setNavigationIcon(R.drawable.ic_arrow_back);
+                toolbar.setTitle("Select Files");
+            }
+            if (layoutFilterChips != null) layoutFilterChips.setVisibility(View.GONE);
+            if (btnOpenTree != null) btnOpenTree.setVisibility(View.GONE);
+            if (fabCreateFolder != null) fabCreateFolder.setVisibility(View.GONE);
+            if (layoutPickerBar != null) layoutPickerBar.setVisibility(View.VISIBLE);
+            if (btnPickerConfirm != null) {
+                btnPickerConfirm.setText("Select Files");
+                btnPickerConfirm.setEnabled(false);
+            }
+            if (tvPickerTitle != null) tvPickerTitle.setText("No files selected");
+            if (tvPickerSubtitle != null) {
+                tvPickerSubtitle.setText("Tap the box next to one or more files to select them");
+            }
+            fileAdapter.setSingleSelectMode(false);
+            fileAdapter.setMultiFileSelectMode(true);
             fileAdapter.setShowMoreButton(false);
             fileAdapter.setDimFiles(false);
         } else if (browserMode == FileBrowserMode.DESTINATION_FOLDER_SELECTION) {
@@ -358,6 +413,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             }
             updateDestinationPickerBar();
             fileAdapter.setSingleSelectMode(false);
+            fileAdapter.setMultiFileSelectMode(false);
             fileAdapter.setShowMoreButton(false);
             fileAdapter.setDimFiles(true);
         } else {
@@ -369,6 +425,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             if (fabCreateFolder != null) fabCreateFolder.setVisibility(View.VISIBLE);
             if (layoutPickerBar != null) layoutPickerBar.setVisibility(View.GONE);
             fileAdapter.setSingleSelectMode(false);
+            fileAdapter.setMultiFileSelectMode(false);
             fileAdapter.setShowMoreButton(true);
             fileAdapter.setDimFiles(false);
         }
@@ -378,12 +435,19 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         if (browserMode == FileBrowserMode.SOURCE_FILE_SELECTION) {
             viewModel.setForceShowAllFiles(true);
             viewModel.setSingleSelectionMode(true);
+            viewModel.setMultiFileSelectionMode(false);
+        } else if (browserMode == FileBrowserMode.MULTI_FILE_SELECTION) {
+            viewModel.setForceShowAllFiles(true);
+            viewModel.setSingleSelectionMode(false);
+            viewModel.setMultiFileSelectionMode(true);
         } else if (browserMode == FileBrowserMode.DESTINATION_FOLDER_SELECTION) {
             viewModel.setForceShowAllFiles(true);
             viewModel.setSingleSelectionMode(false);
+            viewModel.setMultiFileSelectionMode(false);
         } else {
             viewModel.setForceShowAllFiles(false);
             viewModel.setSingleSelectionMode(false);
+            viewModel.setMultiFileSelectionMode(false);
         }
     }
 
@@ -453,6 +517,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 else if (checkedId == R.id.chip_filter_videos) viewModel.setFilter(FileFilter.VIDEOS);
                 else if (checkedId == R.id.chip_filter_documents) viewModel.setFilter(FileFilter.DOCUMENTS);
                 else if (checkedId == R.id.chip_filter_audio) viewModel.setFilter(FileFilter.AUDIO);
+                else if (checkedId == R.id.chip_filter_large) viewModel.setFilter(FileFilter.LARGE_FILES);
                 else viewModel.setFilter(FileFilter.ALL);
             });
         }
@@ -495,6 +560,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 case VIDEOS: targetId = R.id.chip_filter_videos; break;
                 case DOCUMENTS: targetId = R.id.chip_filter_documents; break;
                 case AUDIO: targetId = R.id.chip_filter_audio; break;
+                case LARGE_FILES: targetId = R.id.chip_filter_large; break;
                 default: targetId = R.id.chip_filter_all; break;
             }
             if (chipGroupFilters.getCheckedChipId() != targetId) {
@@ -592,6 +658,36 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 if (tvPickerTitle != null) tvPickerTitle.setText("No file selected");
                 if (tvPickerSubtitle != null) tvPickerSubtitle.setText("Tap a single file to select it");
                 if (btnPickerConfirm != null) btnPickerConfirm.setEnabled(false);
+            }
+        });
+
+        viewModel.getMultiSelectedFiles().observe(getViewLifecycleOwner(), selectedList -> {
+            if (browserMode != FileBrowserMode.MULTI_FILE_SELECTION) return;
+            int count = selectedList != null ? selectedList.size() : 0;
+            if (count > 0) {
+                long totalSize = 0L;
+                for (FileItem f : selectedList) {
+                    totalSize += Math.max(0L, f.getSize());
+                }
+                if (tvPickerTitle != null) {
+                    tvPickerTitle.setText(count == 1 ? "1 file selected" : count + " files selected");
+                }
+                if (tvPickerSubtitle != null) {
+                    tvPickerSubtitle.setText("Total size: " + StorageStatsHelper.formatBytes(totalSize));
+                }
+                if (btnPickerConfirm != null) {
+                    btnPickerConfirm.setText(count == 1 ? "Select File (1)" : "Select Files (" + count + ")");
+                    btnPickerConfirm.setEnabled(true);
+                }
+            } else {
+                if (tvPickerTitle != null) tvPickerTitle.setText("No files selected");
+                if (tvPickerSubtitle != null) {
+                    tvPickerSubtitle.setText("Tap the box next to one or more files to select them");
+                }
+                if (btnPickerConfirm != null) {
+                    btnPickerConfirm.setText("Select Files");
+                    btnPickerConfirm.setEnabled(false);
+                }
             }
         });
 
@@ -893,6 +989,48 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             result.putBoolean(RESULT_IS_DIRECTORY, false);
 
             deliverResultAndClose(result);
+        } else if (browserMode == FileBrowserMode.MULTI_FILE_SELECTION) {
+            List<FileItem> selectedList = viewModel.getMultiSelectedFilesList();
+            if (selectedList.isEmpty()) {
+                Toast.makeText(getContext(), "Please select at least one file.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ArrayList<String> uris = new ArrayList<>();
+            ArrayList<String> paths = new ArrayList<>();
+            ArrayList<String> names = new ArrayList<>();
+            ArrayList<String> locations = new ArrayList<>();
+            long[] sizes = new long[selectedList.size()];
+            ArrayList<String> mimes = new ArrayList<>();
+
+            for (int i = 0; i < selectedList.size(); i++) {
+                FileItem f = selectedList.get(i);
+                uris.add(f.getUri() != null ? f.getUri().toString() : "");
+                paths.add(f.getPath() != null ? f.getPath() : "");
+                names.add(f.getName() != null ? f.getName() : "");
+                locations.add(resolveParentLocation(f));
+                sizes[i] = f.getSize();
+                mimes.add(f.getMimeType() != null ? f.getMimeType() : "application/octet-stream");
+            }
+
+            Bundle result = new Bundle();
+            result.putBoolean(RESULT_CANCELLED, false);
+            result.putStringArrayList(RESULT_SELECTED_URIS, uris);
+            result.putStringArrayList(RESULT_SELECTED_PATHS, paths);
+            result.putStringArrayList(RESULT_SELECTED_NAMES, names);
+            result.putStringArrayList(RESULT_SELECTED_LOCATIONS, locations);
+            result.putLongArray(RESULT_SELECTED_SIZES, sizes);
+            result.putStringArrayList(RESULT_SELECTED_MIMES, mimes);
+            result.putBoolean(RESULT_IS_DIRECTORY, false);
+
+            // Also populate single-file fields from first item for convenience
+            result.putString(RESULT_SELECTED_URI, uris.get(0));
+            result.putString(RESULT_SELECTED_PATH, paths.get(0));
+            result.putString(RESULT_SELECTED_NAME, names.get(0));
+            result.putString(RESULT_SELECTED_LOCATION, locations.get(0));
+            result.putLong(RESULT_SELECTED_SIZE, sizes[0]);
+            result.putString(RESULT_SELECTED_MIME, mimes.get(0));
+
+            deliverResultAndClose(result);
         } else if (browserMode == FileBrowserMode.DESTINATION_FOLDER_SELECTION) {
             File dir = viewModel.getCurrentDirectory().getValue();
             Uri uri = viewModel.getCurrentFolderUri().getValue();
@@ -1000,7 +1138,25 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             if (item.isDirectory()) {
                 navigateIntoDirectory(item);
             } else {
+                if (blockEncryptedFiles && FileEncryptionManager.isAlreadyEncryptedFile(getContext(), item.getUri(), item.getName())) {
+                    Toast.makeText(getContext(), "'" + item.getName() + "' is already encrypted and cannot be encrypted again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 viewModel.selectSingleFile(item);
+            }
+            return;
+        }
+
+        if (browserMode == FileBrowserMode.MULTI_FILE_SELECTION) {
+            if (item.isDirectory()) {
+                navigateIntoDirectory(item);
+            } else {
+                if (!item.isSelected() && blockEncryptedFiles
+                        && FileEncryptionManager.isAlreadyEncryptedFile(getContext(), item.getUri(), item.getName())) {
+                    Toast.makeText(getContext(), "'" + item.getName() + "' is already encrypted and cannot be encrypted again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                viewModel.toggleMultiFileSelection(item);
             }
             return;
         }
@@ -1017,6 +1173,11 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         // Standard BROWSE mode
         if (Boolean.TRUE.equals(viewModel.getIsMultiSelectMode().getValue())) {
             viewModel.toggleSelection(item);
+            return;
+        }
+
+        if (lockedItemsStore.isLocked(itemUriString(item), item.getPath())) {
+            promptUnlockToOpen(item);
             return;
         }
 
@@ -1050,7 +1211,25 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             if (item.isDirectory()) {
                 Toast.makeText(getContext(), "Folders cannot be selected. Please choose a single file.", Toast.LENGTH_SHORT).show();
             } else {
+                if (blockEncryptedFiles && FileEncryptionManager.isAlreadyEncryptedFile(getContext(), item.getUri(), item.getName())) {
+                    Toast.makeText(getContext(), "'" + item.getName() + "' is already encrypted and cannot be encrypted again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 viewModel.selectSingleFile(item);
+            }
+            return;
+        }
+
+        if (browserMode == FileBrowserMode.MULTI_FILE_SELECTION) {
+            if (item.isDirectory()) {
+                navigateIntoDirectory(item);
+            } else {
+                if (!item.isSelected() && blockEncryptedFiles
+                        && FileEncryptionManager.isAlreadyEncryptedFile(getContext(), item.getUri(), item.getName())) {
+                    Toast.makeText(getContext(), "'" + item.getName() + "' is already encrypted and cannot be encrypted again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                viewModel.toggleMultiFileSelection(item);
             }
             return;
         }
@@ -1076,10 +1255,7 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
             popup.getMenu().add(favoriteRepository.isFavorite(item.getUri().toString()) ? "Remove Favorite" : "Add to Favorites");
         }
         popup.getMenu().add("Rename");
-        if (!item.isDirectory()) {
-            popup.getMenu().add("Encrypt File");
-            popup.getMenu().add("Decrypt File");
-        }
+        popup.getMenu().add(lockedItemsStore.isLocked(itemUriString(item), item.getPath()) ? "Unlock" : "Lock");
         popup.getMenu().add("Delete");
 
         popup.setOnMenuItemClickListener(menuItem -> {
@@ -1096,10 +1272,10 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 Toast.makeText(getContext(), "Removed from Favorites", Toast.LENGTH_SHORT).show();
             } else if ("Rename".equals(title)) {
                 promptRenameFile(item);
-            } else if ("Encrypt File".equals(title)) {
-                openEncryptionWorkflow(CryptoOperationMode.ENCRYPT, item);
-            } else if ("Decrypt File".equals(title)) {
-                openEncryptionWorkflow(CryptoOperationMode.DECRYPT, item);
+            } else if ("Lock".equals(title)) {
+                promptLockItem(item);
+            } else if ("Unlock".equals(title)) {
+                promptUnlockItem(item);
             } else if ("Delete".equals(title)) {
                 confirmDeleteSingle(item);
             }
@@ -1107,6 +1283,197 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
         });
 
         popup.show();
+    }
+
+    private String itemUriString(FileItem item) {
+        return item != null && item.getUri() != null ? item.getUri().toString() : "";
+    }
+
+    private void promptLockItem(FileItem item) {
+        View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_vault_lock, null);
+        EditText password = dialogView.findViewById(R.id.et_vault_lock_password);
+        EditText confirm = dialogView.findViewById(R.id.et_vault_lock_confirm);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Lock " + item.getName())
+                .setView(dialogView)
+                .setMessage("Encrypt this item and delete the original after successful encryption?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Encrypt & Delete", (d, which) -> {
+                    char[] pwd = password.getText().toString().toCharArray();
+                    char[] confirmation = confirm.getText().toString().toCharArray();
+                    if (pwd.length == 0 || !new String(pwd).equals(new String(confirmation))) {
+                        Toast.makeText(requireContext(), "Passwords must match and cannot be empty.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        String path = item.getPath();
+                        if (path == null || path.isEmpty()) {
+                            Toast.makeText(requireContext(), "System-wide locking is supported for device storage items; SAF items require a provider that allows move/delete.", Toast.LENGTH_LONG).show();
+                        } else {
+                            startLockedItemEncryption(item, path, pwd.clone());
+                        }
+                    }
+                    java.util.Arrays.fill(pwd, '\0');
+                    java.util.Arrays.fill(confirmation, '\0');
+                })
+                .show();
+    }
+
+    private void startLockedItemEncryption(FileItem item, String path, char[] password) {
+        View progressView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_crypto_progress, null);
+        android.widget.TextView title = progressView.findViewById(R.id.tv_crypto_progress_title);
+        android.widget.TextView phase = progressView.findViewById(R.id.tv_crypto_progress_phase);
+        android.widget.TextView message = progressView.findViewById(R.id.tv_crypto_progress_message);
+        android.widget.TextView percent = progressView.findViewById(R.id.tv_crypto_progress_percent);
+        com.google.android.material.progressindicator.LinearProgressIndicator bar =
+                progressView.findViewById(R.id.progress_crypto_dialog);
+        title.setText("Securing " + item.getName());
+        phase.setText("Preparing");
+        message.setText("Encrypting into FileGuard Vault...");
+        percent.setText("0%");
+        bar.setProgress(0);
+
+        AlertDialog progressDialog = new MaterialAlertDialogBuilder(requireContext())
+                .setView(progressView)
+                .setCancelable(false)
+                .create();
+        progressDialog.show();
+
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                PhysicalVaultManager manager = new PhysicalVaultManager(requireContext());
+                File quarantined = manager.quarantine(new File(path), password,
+                        (progress, stage, detail) -> requireActivity().runOnUiThread(() -> {
+                            if (!progressDialog.isShowing()) return;
+                            phase.setText(stage);
+                            message.setText(detail);
+                            percent.setText(progress + "%");
+                            bar.setProgress(progress);
+                        }));
+                requireActivity().runOnUiThread(() -> {
+                    phase.setText("Deleting originals");
+                    message.setText("Encrypting complete. Removing original item...");
+                    percent.setText("98%");
+                    bar.setProgress(98);
+                });
+                if (lockedItemsStore.lock(itemUriString(item), path, item.getName(), item.isDirectory(), password,
+                        quarantined.getAbsolutePath(), path)) {
+                    deleteOriginalLockedItem(new File(path));
+                    requireActivity().runOnUiThread(() -> {
+                        percent.setText("100%");
+                        bar.setProgress(100);
+                        phase.setText("Complete");
+                        message.setText(item.getName() + " encrypted and original deleted");
+                        progressDialog.dismiss();
+                        Toast.makeText(requireContext(), item.getName() + " encrypted and original deleted", Toast.LENGTH_LONG).show();
+                        viewModel.reloadCurrentFolder();
+                    });
+                } else {
+                    throw new IOException("Unable to save vault lock.");
+                }
+            } catch (Exception e) {
+                requireActivity().runOnUiThread(() -> {
+                    progressDialog.dismiss();
+                    Toast.makeText(requireContext(), "Unable to secure item: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            } finally {
+                java.util.Arrays.fill(password, '\0');
+            }
+        });
+    }
+
+    private void deleteOriginalLockedItem(File item) throws IOException {
+        if (item.isDirectory()) {
+            File[] children = item.listFiles();
+            if (children != null) for (File child : children) deleteOriginalLockedItem(child);
+        }
+        if (!item.delete()) throw new IOException("Unable to delete " + item.getAbsolutePath());
+    }
+
+    private void promptUnlockItem(FileItem item) {
+        TextInputLayout passwordLayout = new TextInputLayout(requireContext());
+        passwordLayout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        passwordLayout.setHint("Password");
+        TextInputEditText password = new TextInputEditText(passwordLayout.getContext());
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passwordLayout.addView(password);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Unlock " + item.getName())
+                .setView(passwordLayout)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Unlock", (d, which) -> {
+                    char[] pwd = password.getText().toString().toCharArray();
+                    if (lockedItemsStore.verify(itemUriString(item), item.getPath(), pwd)) {
+                        IntrusionCaptureManager.reset(requireContext());
+                        LockedItemsStore.LockedItem locked = null;
+                        for (LockedItemsStore.LockedItem candidate : lockedItemsStore.getItems()) {
+                            if (itemUriString(item).equals(candidate.uri)
+                                    || (item.getPath() != null && item.getPath().equals(candidate.path))) {
+                                locked = candidate;
+                                break;
+                            }
+                        }
+                        if (locked != null && !locked.quarantinePath.isEmpty()) {
+                            try {
+                                String restorePath = locked.originalPath;
+                                if (restorePath == null || restorePath.isEmpty()) restorePath = locked.path;
+                                new PhysicalVaultManager(requireContext()).restore(
+                                        new java.io.File(locked.quarantinePath),
+                                        new java.io.File(restorePath), pwd);
+                                lockedItemsStore.remove(locked.uri,
+                                        restorePath != null ? restorePath : locked.path);
+                                viewModel.reloadCurrentFolder();
+                            } catch (Exception e) {
+                                Toast.makeText(requireContext(), "Unable to restore item: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                        }
+                        Toast.makeText(requireContext(), item.getName() + " unlocked", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
+                        if (IntrusionCaptureManager.onWrongPassword(requireContext())
+                                && IntrusionCaptureManager.hasCameraPermission(requireContext())) {
+                            Toast.makeText(requireContext(),
+                                    "A consented front-camera capture cannot be hidden by FileGuard.",
+                                    Toast.LENGTH_LONG).show();
+                        } else if (!IntrusionCaptureManager.hasCameraPermission(requireContext())) {
+                            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 4201);
+                        }
+                    }
+                    java.util.Arrays.fill(pwd, '\0');
+                })
+                .show();
+    }
+
+    private void promptUnlockToOpen(FileItem item) {
+        TextInputLayout passwordLayout = new TextInputLayout(requireContext());
+        passwordLayout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        passwordLayout.setHint("Password");
+        TextInputEditText password = new TextInputEditText(passwordLayout.getContext());
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passwordLayout.addView(password);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Locked " + (item.isDirectory() ? "Folder" : "File"))
+                .setMessage("Enter the password to open " + item.getName())
+                .setView(passwordLayout)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open", (d, which) -> {
+                    char[] pwd = password.getText().toString().toCharArray();
+                    if (!lockedItemsStore.verify(itemUriString(item), item.getPath(), pwd)) {
+                        Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
+                        if (IntrusionCaptureManager.onWrongPassword(requireContext())
+                                && IntrusionCaptureManager.hasCameraPermission(requireContext())) {
+                            Toast.makeText(requireContext(),
+                                    "A consented front-camera capture cannot be hidden by FileGuard.",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    } else if (item.isDirectory()) {
+                        IntrusionCaptureManager.reset(requireContext());
+                        navigateIntoDirectory(item);
+                    } else {
+                        IntrusionCaptureManager.reset(requireContext());
+                        FileOperationService.openFile(requireContext(), item);
+                    }
+                    java.util.Arrays.fill(pwd, '\0');
+                })
+                .show();
     }
 
     private void openEncryptionWorkflow(CryptoOperationMode mode, FileItem item) {
@@ -1233,15 +1600,22 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     private void confirmDeleteSingle(FileItem item) {
         if (getContext() == null || item == null) return;
         new AlertDialog.Builder(getContext())
-                .setTitle("Delete File")
+                .setTitle(item.isDirectory() ? "Move Folder to Recycle Bin" : "Move File to Recycle Bin")
                 .setMessage("Are you sure you want to delete '" + item.getName() + "'?")
                 .setPositiveButton("Delete", (dialog, which) -> {
-                    boolean success = FileOperationService.deleteFile(getContext(), item.getUri());
+                    boolean success;
+                    if (item.isDirectory()) {
+                        success = RecycleBinService.moveFolderToRecycleBin(
+                                getContext(), item.getPath(), item.getName());
+                    } else {
+                        success = RecycleBinService.moveToRecycleBinDetailed(
+                                getContext(), item.getUri(), item.getName(), item.getPath(), item.getSize()).isSuccess();
+                    }
                     if (success) {
-                        Toast.makeText(getContext(), "File deleted", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), "Moved to Recycle Bin", Toast.LENGTH_SHORT).show();
                         viewModel.reloadCurrentFolder();
                     } else {
-                        Toast.makeText(getContext(), "Failed to delete file", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), "Failed to move item to Recycle Bin", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton(R.string.btn_cancel, null)
@@ -1258,11 +1632,18 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 .setPositiveButton("Delete", (dialog, which) -> {
                     int count = 0;
                     for (FileItem f : selected) {
-                        if (FileOperationService.deleteFile(getContext(), f.getUri())) {
+                        boolean moved;
+                        if (f.isDirectory()) {
+                            moved = RecycleBinService.moveFolderToRecycleBin(getContext(), f.getPath(), f.getName());
+                        } else {
+                            moved = RecycleBinService.moveToRecycleBinDetailed(
+                                    getContext(), f.getUri(), f.getName(), f.getPath(), f.getSize()).isSuccess();
+                        }
+                        if (moved) {
                             count++;
                         }
                     }
-                    Toast.makeText(getContext(), "Deleted " + count + " items", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), "Moved " + count + " items to Recycle Bin", Toast.LENGTH_SHORT).show();
                     viewModel.clearSelection();
                     viewModel.reloadCurrentFolder();
                 })

@@ -146,7 +146,7 @@ public class RecycleBinFragment extends BaseFragment {
             @Override
             public void onRestore(RecycleItem item) {
                 if (item.getCategory() == RecycleCategory.FOLDERS) {
-                    Toast.makeText(requireContext(), "Folder restore is not supported yet.", Toast.LENGTH_SHORT).show();
+                    executeFolderRestore(item);
                     return;
                 }
                 pendingRestoreItem = item;
@@ -189,6 +189,7 @@ public class RecycleBinFragment extends BaseFragment {
         if (chipId == R.id.chip_recycle_videos) return RecycleCategory.VIDEOS;
         if (chipId == R.id.chip_recycle_documents) return RecycleCategory.DOCUMENTS;
         if (chipId == R.id.chip_recycle_audio) return RecycleCategory.AUDIO;
+        if (chipId == R.id.chip_recycle_encrypted) return RecycleCategory.ENCRYPTED;
         return RecycleCategory.ALL;
     }
 
@@ -299,6 +300,53 @@ public class RecycleBinFragment extends BaseFragment {
             tvEmptySubtitle.setText(activeCategory == RecycleCategory.ALL
                     ? getString(R.string.recycle_empty_subtitle)
                     : "No deleted " + categoryDisplayName(activeCategory).toLowerCase(Locale.getDefault()) + " in Recycle Bin.");
+        }
+    }
+
+    private void executeFolderRestore(RecycleItem item) {
+        File source = new File(item.getRecoverableRef());
+        File destination = new File(item.getOriginalRef());
+        if (!source.isDirectory()) {
+            Toast.makeText(requireContext(), "Recycle folder backup is missing.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                copyDirectory(source, destination);
+                SQLiteDatabase db = DatabaseHelper.getInstance(requireContext()).getWritableDatabase();
+                ContentValues values = new ContentValues();
+                values.put(DatabaseContract.RecycleBinItemsTable.COLUMN_RECOVERY_STATUS, "RESTORED");
+                db.update(DatabaseContract.RecycleBinItemsTable.TABLE_NAME, values,
+                        DatabaseContract.RecycleBinItemsTable.COLUMN_ID + " = ?",
+                        new String[]{String.valueOf(item.getId())});
+                RecycleBinService.deletePathRecursively(source);
+                requireActivity().runOnUiThread(() -> {
+                    Toast.makeText(requireContext(), "Folder restored successfully", Toast.LENGTH_SHORT).show();
+                    loadRecycleBinItems();
+                });
+            } catch (Exception e) {
+                requireActivity().runOnUiThread(() ->
+                        Toast.makeText(requireContext(), "Folder restore failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void copyDirectory(File source, File destination) throws Exception {
+        if (!destination.exists() && !destination.mkdirs()) throw new Exception("Cannot create restore folder.");
+        File[] children = source.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            File target = new File(destination, child.getName());
+            if (child.isDirectory()) {
+                copyDirectory(child, target);
+            } else {
+                try (java.io.InputStream in = new java.io.FileInputStream(child);
+                     java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                }
+            }
         }
     }
 

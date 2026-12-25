@@ -8,6 +8,13 @@ import java.util.List;
 public interface FileEncryptionRepository {
     void logOperation(String sourceName, String destName, String operationType, long fileSizeBytes,
                       String algorithm, int version, String status, long startedAt, long completedAt, String errorCode);
+
+    default void logOperation(String sourceName, String destName, String operationType, long fileSizeBytes,
+                              String algorithm, int version, String status, long startedAt, long completedAt,
+                              String errorCode, String destinationUri) {
+        logOperation(sourceName, destName, operationType, fileSizeBytes, algorithm, version, status, startedAt, completedAt, errorCode);
+    }
+
     List<FileEncryptionHistoryItem> getHistory();
     int getEncryptedFilesCount();
 }

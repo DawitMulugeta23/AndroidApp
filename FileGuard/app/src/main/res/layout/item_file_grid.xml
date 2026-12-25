@@ -28,6 +28,17 @@
                 android:layout_centerVertical="true"
                 android:visibility="gone" />
 
+            <ImageButton
+                android:id="@+id/btn_file_more"
+                android:layout_width="@dimen/min_touch_target"
+                android:layout_height="@dimen/min_touch_target"
+                android:layout_alignParentTop="true"
+                android:layout_alignParentEnd="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="File Actions"
+                android:src="@drawable/ic_more"
+                app:tint="@color/text_secondary" />
+
             <ImageView
                 android:id="@+id/iv_file_icon"
                 android:layout_width="@dimen/icon_large"

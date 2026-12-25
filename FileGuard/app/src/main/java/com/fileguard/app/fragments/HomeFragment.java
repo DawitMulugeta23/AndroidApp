@@ -15,12 +15,17 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.fileguard.app.R;
 import com.fileguard.app.activities.MainActivity;
+import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.models.DashboardData;
 import com.fileguard.app.navigation.NavigationDestination;
+import com.fileguard.app.storage.StorageHistoryRepository;
 import com.fileguard.app.storage.StorageStatsHelper;
+import com.fileguard.app.ui.StorageAnalyticsLineChart;
 import com.fileguard.app.utils.AppLogger;
 import com.fileguard.app.viewmodels.DashboardViewModel;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+
+import java.util.concurrent.Executors;
 
 /**
  * Primary Main Dashboard Fragment presenting live storage capacity, security status,
@@ -35,7 +40,6 @@ public class HomeFragment extends BaseFragment {
 
     private DashboardViewModel viewModel;
 
-    private TextView tvSecurityChip;
     private TextView tvStoragePercent;
     private TextView tvStorageUsed;
     private TextView tvStorageFree;
@@ -48,6 +52,11 @@ public class HomeFragment extends BaseFragment {
     private TextView tvStatDuplicates;
     private TextView tvStatSimilar;
     private TextView tvStatEncrypted;
+    private TextView tvCategoryDocuments;
+    private TextView tvCategoryImages;
+    private TextView tvCategoryAudio;
+    private TextView tvCategoryOther;
+    private StorageAnalyticsLineChart storageHistoryChart;
 
     @Nullable
     @Override
@@ -72,10 +81,22 @@ public class HomeFragment extends BaseFragment {
         if (viewModel != null) {
             viewModel.loadDashboardData();
         }
+        loadStorageHistory();
+    }
+
+    private void loadStorageHistory() {
+        if (storageHistoryChart == null || getContext() == null) return;
+        Executors.newSingleThreadExecutor().execute(() -> {
+            StorageHistoryRepository repository =
+                    new StorageHistoryRepository(DatabaseHelper.getInstance(requireContext()));
+            java.util.List<StorageHistoryRepository.HistoryRecord> records = repository.getHistoryForPeriod(30);
+            if (getView() != null) {
+                getView().post(() -> storageHistoryChart.setHistoryRecords(records));
+            }
+        });
     }
 
     private void initViews(View view) {
-        tvSecurityChip = view.findViewById(R.id.tv_home_security_chip);
         tvStoragePercent = view.findViewById(R.id.tv_storage_percent);
         tvStorageUsed = view.findViewById(R.id.tv_storage_used);
         tvStorageFree = view.findViewById(R.id.tv_storage_free);
@@ -88,6 +109,11 @@ public class HomeFragment extends BaseFragment {
         tvStatDuplicates = view.findViewById(R.id.tv_stat_duplicates);
         tvStatSimilar = view.findViewById(R.id.tv_stat_similar);
         tvStatEncrypted = view.findViewById(R.id.tv_stat_encrypted);
+        tvCategoryDocuments = view.findViewById(R.id.tv_category_documents);
+        tvCategoryImages = view.findViewById(R.id.tv_category_images);
+        tvCategoryAudio = view.findViewById(R.id.tv_category_audio);
+        tvCategoryOther = view.findViewById(R.id.tv_category_other);
+        storageHistoryChart = view.findViewById(R.id.chart_home_storage_history);
     }
 
     private void setupListeners(View view) {
@@ -115,16 +141,13 @@ public class HomeFragment extends BaseFragment {
         setupCardClickListener(view, R.id.card_qa_integrity, NavigationDestination.INTEGRITY_CHECKER);
         setupCardClickListener(view, R.id.card_qa_analytics, NavigationDestination.STORAGE_ANALYTICS);
 
-        // Additional Tools
-        View btnAnalyzer = view.findViewById(R.id.btn_tool_analyzer);
-        View btnRecycleBin = view.findViewById(R.id.btn_tool_recycle_bin);
-
-        if (btnAnalyzer != null) {
-            btnAnalyzer.setOnClickListener(v -> navigateTo(NavigationDestination.STORAGE_ANALYZER));
+        View fileManager = view.findViewById(R.id.btn_home_file_manager);
+        View storageAnalytics = view.findViewById(R.id.btn_home_storage_analytics);
+        if (fileManager != null) {
+            fileManager.setOnClickListener(v -> navigateTo(NavigationDestination.FILES));
         }
-
-        if (btnRecycleBin != null) {
-            btnRecycleBin.setOnClickListener(v -> navigateTo(NavigationDestination.RECYCLE_BIN));
+        if (storageAnalytics != null) {
+            storageAnalytics.setOnClickListener(v -> navigateTo(NavigationDestination.STORAGE_ANALYTICS));
         }
     }
 
@@ -139,9 +162,7 @@ public class HomeFragment extends BaseFragment {
         if (!(getActivity() instanceof MainActivity)) return;
         MainActivity main = (MainActivity) getActivity();
         if (destination == NavigationDestination.FILES
-                || destination == NavigationDestination.DUPLICATES
-                || destination == NavigationDestination.PASSWORD_HOUSE
-                || destination == NavigationDestination.SECURITY) {
+                || destination == NavigationDestination.DUPLICATES) {
             main.selectBottomNavDestination(destination);
         } else {
             main.getNavigator().navigateTo(destination);
@@ -159,21 +180,12 @@ public class HomeFragment extends BaseFragment {
 
     private void updateDashboardUI(DashboardData data) {
         if (data == null || getContext() == null) return;
+        if (tvCategoryDocuments != null) tvCategoryDocuments.setText(String.valueOf(data.getDocumentCount()));
+        if (tvCategoryImages != null) tvCategoryImages.setText(String.valueOf(data.getImageCount()));
+        if (tvCategoryAudio != null) tvCategoryAudio.setText(String.valueOf(data.getAudioCount()));
+        if (tvCategoryOther != null) tvCategoryOther.setText(String.valueOf(data.getOtherCount()));
 
-        // 1. Update Security Status Chip from actual Keystore check
-        if (tvSecurityChip != null) {
-            if (data.isKeyStoreActive()) {
-                tvSecurityChip.setText(R.string.label_secure);
-                tvSecurityChip.setTextColor(ContextCompat.getColor(getContext(), R.color.accent_primary));
-                tvSecurityChip.setBackgroundResource(R.drawable.bg_status_chip);
-            } else {
-                tvSecurityChip.setText(R.string.label_check_security);
-                tvSecurityChip.setTextColor(ContextCompat.getColor(getContext(), R.color.status_warning));
-                tvSecurityChip.setBackgroundResource(R.drawable.bg_status_chip_warning);
-            }
-        }
-
-        // 2. Update Real Hardware Storage Metrics
+        // 1. Update Real Hardware Storage Metrics
         StorageStatsHelper.StorageInfo storage = data.getStorageInfo();
         if (storage != null && storage.totalBytes > 0) {
             int usedPct = Math.max(0, Math.min(100, storage.usedPercentage));

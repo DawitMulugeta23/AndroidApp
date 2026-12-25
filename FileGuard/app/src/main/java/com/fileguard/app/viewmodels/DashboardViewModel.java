@@ -66,6 +66,15 @@ public class DashboardViewModel extends AndroidViewModel {
 
                 FileEncryptionRepositoryImpl encryptionRepo = new FileEncryptionRepositoryImpl(dbHelper);
                 int encryptedFiles = encryptionRepo.getEncryptedFilesCount();
+                int documentCount = queryCount(db, "SELECT COUNT(*) FROM " + DatabaseContract.ScannedFilesTable.TABLE_NAME
+                        + " WHERE LOWER(" + DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE + ") LIKE 'application/pdf'"
+                        + " OR LOWER(" + DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE + ") LIKE 'application/msword'"
+                        + " OR LOWER(" + DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE + ") LIKE 'application/vnd.%'");
+                int imageCount = queryCount(db, "SELECT COUNT(*) FROM " + DatabaseContract.ScannedFilesTable.TABLE_NAME
+                        + " WHERE LOWER(" + DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE + ") LIKE 'image/%'");
+                int audioCount = queryCount(db, "SELECT COUNT(*) FROM " + DatabaseContract.ScannedFilesTable.TABLE_NAME
+                        + " WHERE LOWER(" + DatabaseContract.ScannedFilesTable.COLUMN_MIME_TYPE + ") LIKE 'audio/%'");
+                int otherCount = Math.max(0, indexedFiles - documentCount - imageCount - audioCount);
 
                 // 3. Fetch database recent activities
                 FileOperationHistoryDao historyDao = new FileOperationHistoryDao(dbHelper);
@@ -87,7 +96,11 @@ public class DashboardViewModel extends AndroidViewModel {
                         similarFiles,
                         encryptedFiles,
                         operations,
-                        keyStoreActive
+                        keyStoreActive,
+                        documentCount,
+                        imageCount,
+                        audioCount,
+                        otherCount
                 );
 
                 dashboardData.postValue(data);

@@ -79,49 +79,6 @@
             android:paddingTop="@dimen/spacing_normal"
             android:paddingBottom="@dimen/bottom_scroll_padding">
 
-            <!-- Welcome Section -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginBottom="@dimen/spacing_normal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="@dimen/spacing_small"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/TextAppearance.FileGuard.ScreenTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/welcome_title" />
-
-                    <TextView
-                        style="@style/TextAppearance.FileGuard.Supporting"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xxs"
-                        android:text="@string/welcome_subtitle" />
-
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tv_home_security_chip"
-                    style="@style/TextAppearance.FileGuard.Label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_status_chip"
-                    android:paddingHorizontal="@dimen/spacing_medium"
-                    android:paddingVertical="@dimen/spacing_xs"
-                    android:text="@string/label_secure"
-                    android:textColor="@color/accent_primary" />
-
-            </LinearLayout>
-
             <!-- Storage Overview Card (Real Hardware Capacity + Circular Gauge) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_storage_overview"
@@ -257,7 +214,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="@dimen/spacing_small"
-                android:text="@string/section_quick_access" />
+                android:text="@string/section_quick_access"
+                android:visibility="gone" />
 
             <!-- Row 1: File Manager & Duplicate Detection -->
             <LinearLayout
@@ -265,7 +223,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:baselineAligned="false"
-                android:layout_marginBottom="@dimen/spacing_small">
+                android:layout_marginBottom="@dimen/spacing_small"
+                android:visibility="gone">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/card_qa_browse"
@@ -379,7 +338,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:baselineAligned="false"
-                android:layout_marginBottom="@dimen/spacing_small">
+                android:layout_marginBottom="@dimen/spacing_small"
+                android:visibility="gone">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/card_qa_encryption"
@@ -493,7 +453,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:baselineAligned="false"
-                android:layout_marginBottom="@dimen/spacing_small">
+                android:layout_marginBottom="@dimen/spacing_small"
+                android:visibility="gone">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/card_qa_passwords"
@@ -607,7 +568,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:baselineAligned="false"
-                android:layout_marginBottom="@dimen/spacing_large">
+                android:layout_marginBottom="@dimen/spacing_large"
+                android:visibility="gone">
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/card_qa_integrity"
@@ -742,13 +704,26 @@
                         android:orientation="vertical"
                         android:padding="@dimen/spacing_medium">
 
-                        <TextView
-                            style="@style/TextAppearance.FileGuard.Label"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:text="@string/stat_indexed_files" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="@dimen/spacing_xs"
+                                android:src="@drawable/ic_files"
+                                app:tint="@color/accent_secondary" />
+                            <TextView
+                                style="@style/TextAppearance.FileGuard.Label"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/stat_indexed_files" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tv_stat_indexed"
@@ -776,13 +751,26 @@
                         android:orientation="vertical"
                         android:padding="@dimen/spacing_medium">
 
-                        <TextView
-                            style="@style/TextAppearance.FileGuard.Label"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:text="@string/stat_exact_duplicates" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="@dimen/spacing_xs"
+                                android:src="@drawable/ic_duplicate"
+                                app:tint="@color/status_warning" />
+                            <TextView
+                                style="@style/TextAppearance.FileGuard.Label"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/stat_exact_duplicates" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tv_stat_duplicates"
@@ -818,13 +806,26 @@
                         android:orientation="vertical"
                         android:padding="@dimen/spacing_medium">
 
-                        <TextView
-                            style="@style/TextAppearance.FileGuard.Label"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:text="@string/stat_similar_files" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="@dimen/spacing_xs"
+                                android:src="@drawable/ic_search"
+                                app:tint="@color/accent_secondary" />
+                            <TextView
+                                style="@style/TextAppearance.FileGuard.Label"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/stat_similar_files" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tv_stat_similar"
@@ -852,13 +853,26 @@
                         android:orientation="vertical"
                         android:padding="@dimen/spacing_medium">
 
-                        <TextView
-                            style="@style/TextAppearance.FileGuard.Label"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:text="@string/stat_encrypted_files" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="@dimen/spacing_xs"
+                                android:src="@drawable/ic_encrypt"
+                                app:tint="@color/accent_primary" />
+                            <TextView
+                                style="@style/TextAppearance.FileGuard.Label"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:text="@string/stat_encrypted_files" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tv_stat_encrypted"
@@ -875,13 +889,38 @@
 
             </LinearLayout>
 
-            <!-- Additional Tools -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.FileGuard.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/spacing_large">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_normal">
+
+                    <TextView
+                        style="@style/TextAppearance.FileGuard.CardHeading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/title_historical_trends" />
+
+                    <com.fileguard.app.ui.StorageAnalyticsLineChart
+                        android:id="@+id/chart_home_storage_history"
+                        android:layout_width="match_parent"
+                        android:layout_height="220dp"
+                        android:layout_marginTop="@dimen/spacing_medium" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <TextView
                 style="@style/TextAppearance.FileGuard.SectionHeading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="@dimen/spacing_small"
-                android:text="@string/section_additional_actions" />
+                android:text="@string/section_quick_access" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -889,26 +928,114 @@
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_tool_analyzer"
+                    android:id="@+id/btn_home_file_manager"
                     style="@style/Widget.FileGuard.Button.Secondary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="@dimen/spacing_xs"
-                    android:text="@string/tool_storage_analyzer"
-                    app:icon="@drawable/ic_storage" />
+                    android:text="@string/title_file_manager"
+                    app:icon="@drawable/ic_files" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_tool_recycle_bin"
+                    android:id="@+id/btn_home_storage_analytics"
                     style="@style/Widget.FileGuard.Button.Secondary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="@dimen/spacing_xs"
-                    android:text="@string/tool_recycle_bin"
-                    app:icon="@drawable/ic_recycle_bin" />
-
+                    android:text="@string/title_storage_analytics"
+                    app:icon="@drawable/ic_storage" />
             </LinearLayout>
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.FileGuard.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_normal">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_medium">
+
+                    <TextView
+                        style="@style/TextAppearance.FileGuard.CardHeading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="File Categories" />
+
+                    <GridLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_medium"
+                        android:columnCount="2"
+                        android:alignmentMode="alignMargins"
+                        android:useDefaultMargins="false">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="@dimen/spacing_xs"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="@dimen/spacing_small">
+                            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_files" app:tint="@color/accent_primary" />
+                            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/spacing_small" android:orientation="vertical">
+                                <TextView style="@style/TextAppearance.FileGuard.CardHeading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:id="@+id/tv_category_documents" />
+                                <TextView style="@style/TextAppearance.FileGuard.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Documents" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="@dimen/spacing_xs"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="@dimen/spacing_small">
+                            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_files" app:tint="@color/accent_secondary" />
+                            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/spacing_small" android:orientation="vertical">
+                                <TextView style="@style/TextAppearance.FileGuard.CardHeading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:id="@+id/tv_category_images" />
+                                <TextView style="@style/TextAppearance.FileGuard.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Images" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="@dimen/spacing_xs"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="@dimen/spacing_small">
+                            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_notifications" app:tint="@color/status_warning" />
+                            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/spacing_small" android:orientation="vertical">
+                                <TextView style="@style/TextAppearance.FileGuard.CardHeading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:id="@+id/tv_category_audio" />
+                                <TextView style="@style/TextAppearance.FileGuard.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Audio" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_columnWeight="1"
+                            android:layout_margin="@dimen/spacing_xs"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="@dimen/spacing_small">
+                            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_more" app:tint="@color/text_secondary" />
+                            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/spacing_small" android:orientation="vertical">
+                                <TextView style="@style/TextAppearance.FileGuard.CardHeading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:id="@+id/tv_category_other" />
+                                <TextView style="@style/TextAppearance.FileGuard.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Other" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </GridLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
 

@@ -83,9 +83,11 @@ public class FileBrowserViewModel extends AndroidViewModel {
     private final MutableLiveData<String> restrictionState = new MutableLiveData<>(null);
     private final MutableLiveData<Integer> safBreadcrumbVersion = new MutableLiveData<>(0);
     private final MutableLiveData<FileFilter> currentFilterLive = new MutableLiveData<>(FileFilter.ALL);
+    private final MutableLiveData<List<FileItem>> multiSelectedFilesLive = new MutableLiveData<>(new ArrayList<>());
 
     private final List<FileItem> rawFiles = new ArrayList<>();
     private final List<SafBreadcrumb> safBreadcrumbs = new ArrayList<>();
+    private final java.util.Map<String, FileItem> multiSelectedFilesMap = new java.util.LinkedHashMap<>();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicInteger loadGeneration = new AtomicInteger(0);
 
@@ -98,6 +100,7 @@ public class FileBrowserViewModel extends AndroidViewModel {
     private Uri safTreeRootUri;
     private boolean forceShowAllFiles = false;
     private boolean singleSelectionMode = false;
+    private boolean multiFileSelectionMode = false;
 
     public FileBrowserViewModel(@NonNull Application application) {
         super(application);
@@ -186,10 +189,59 @@ public class FileBrowserViewModel extends AndroidViewModel {
         applyFilterAndSort();
     }
 
+    public LiveData<List<FileItem>> getMultiSelectedFiles() {
+        return multiSelectedFilesLive;
+    }
+
     public void setSingleSelectionMode(boolean singleSelection) {
         this.singleSelectionMode = singleSelection;
         if (singleSelection) {
+            this.multiFileSelectionMode = false;
             isMultiSelectMode.setValue(false);
+        }
+    }
+
+    public void setMultiFileSelectionMode(boolean multiFileSelection) {
+        this.multiFileSelectionMode = multiFileSelection;
+        if (multiFileSelection) {
+            this.singleSelectionMode = false;
+            isMultiSelectMode.setValue(false);
+        }
+    }
+
+    public void toggleMultiFileSelection(FileItem item) {
+        if (item == null || item.isDirectory() || item.getId() == null) {
+            errorMessage.setValue("Folders cannot be selected. Please choose files.");
+            return;
+        }
+        String id = item.getId();
+        boolean nowSelected;
+        synchronized (multiSelectedFilesMap) {
+            if (multiSelectedFilesMap.containsKey(id)) {
+                multiSelectedFilesMap.remove(id);
+                nowSelected = false;
+            } else {
+                multiSelectedFilesMap.put(id, item);
+                nowSelected = true;
+            }
+        }
+        item.setSelected(nowSelected);
+        synchronized (rawFiles) {
+            for (FileItem f : rawFiles) {
+                if (id.equals(f.getId())) {
+                    f.setSelected(nowSelected);
+                }
+            }
+        }
+        List<FileItem> list = getMultiSelectedFilesList();
+        selectedCount.setValue(list.size());
+        multiSelectedFilesLive.setValue(list);
+        refreshVisibleSelection();
+    }
+
+    public List<FileItem> getMultiSelectedFilesList() {
+        synchronized (multiSelectedFilesMap) {
+            return new ArrayList<>(multiSelectedFilesMap.values());
         }
     }
 
@@ -251,6 +303,7 @@ public class FileBrowserViewModel extends AndroidViewModel {
                 || filter == FileFilter.VIDEOS
                 || filter == FileFilter.AUDIO
                 || filter == FileFilter.DOCUMENTS
+                || filter == FileFilter.LARGE_FILES
                 || filter == FileFilter.ARCHIVES
                 || filter == FileFilter.OTHERS;
     }
@@ -530,7 +583,11 @@ public class FileBrowserViewModel extends AndroidViewModel {
                                 child.lastModified(),
                                 isDir
                         );
-                        if (selectedId != null && selectedId.equals(item.getId())) {
+                        if (multiFileSelectionMode) {
+                            synchronized (multiSelectedFilesMap) {
+                                item.setSelected(multiSelectedFilesMap.containsKey(item.getId()));
+                            }
+                        } else if (selectedId != null && selectedId.equals(item.getId())) {
                             item.setSelected(true);
                         }
                         result.add(item);
@@ -744,7 +801,7 @@ public class FileBrowserViewModel extends AndroidViewModel {
                             boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
                             Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeRootUri, childDocId);
 
-                            result.add(new FileItem(
+                            FileItem safItem = new FileItem(
                                     childUri.toString(),
                                     name,
                                     childUri,
@@ -754,7 +811,13 @@ public class FileBrowserViewModel extends AndroidViewModel {
                                     isDir ? "inode/directory" : mime,
                                     mod,
                                     isDir
-                            ));
+                            );
+                            if (multiFileSelectionMode) {
+                                synchronized (multiSelectedFilesMap) {
+                                    safItem.setSelected(multiSelectedFilesMap.containsKey(safItem.getId()));
+                                }
+                            }
+                            result.add(safItem);
                         } while (cursor.moveToNext());
                     }
                 }
@@ -1009,6 +1072,8 @@ public class FileBrowserViewModel extends AndroidViewModel {
                 return mime.startsWith("video/") || ext.equals("mp4") || ext.equals("mkv") || ext.equals("mov") || ext.equals("avi") || ext.equals("3gp") || ext.equals("m4v") || ext.equals("webm");
             case AUDIO:
                 return mime.startsWith("audio/") || ext.equals("mp3") || ext.equals("wav") || ext.equals("m4a") || ext.equals("aac") || ext.equals("flac") || ext.equals("ogg") || ext.equals("opus");
+            case LARGE_FILES:
+                return item.getSize() >= 100L * 1024 * 1024;
             case DOCUMENTS:
                 return mime.startsWith("text/") || mime.contains("pdf") || mime.contains("document") || mime.contains("msword") || mime.contains("sheet")
                         || ext.equals("pdf") || ext.equals("txt") || ext.equals("docx") || ext.equals("doc") || ext.equals("xlsx") || ext.equals("xls")

@@ -6,5 +6,6 @@ package com.fileguard.app.models;
 public enum FileBrowserMode {
     BROWSE,
     SOURCE_FILE_SELECTION,
+    MULTI_FILE_SELECTION,
     DESTINATION_FOLDER_SELECTION
 }

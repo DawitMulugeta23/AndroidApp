@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.FragmentManager;
 
 import com.fileguard.app.R;
+import com.fileguard.app.security.AppLockManager;
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.navigation.AppNavigator;
 import com.fileguard.app.navigation.NavigationDestination;
@@ -35,10 +36,15 @@ public class MainActivity extends AppCompatActivity {
     private BottomNavigationView bottomNavigationView;
     private OnBackPressedCallback mainBackCallback;
     private ActivityResultLauncher<String[]> storagePermissionLauncher;
+    private boolean appLockChecked;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppLockManager lockManager = new AppLockManager(this);
+        if (lockManager.isEnabled() && (savedInstanceState == null || lockManager.shouldLockOnResume())) {
+            startActivity(new android.content.Intent(this, AppLockActivity.class));
+        }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
@@ -72,6 +78,21 @@ public class MainActivity extends AppCompatActivity {
             navigator.navigateTo(NavigationDestination.HOME);
         }
         updateBackCallbackState();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        AppLockManager lockManager = new AppLockManager(this);
+        if (lockManager.isEnabled() && lockManager.shouldLockOnResume()) {
+            startActivity(new android.content.Intent(this, AppLockActivity.class));
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        new AppLockManager(this).markBackgrounded();
     }
 
     private void setupBackNavigation() {
@@ -146,11 +167,11 @@ public class MainActivity extends AppCompatActivity {
             } else if (itemId == R.id.nav_duplicates) {
                 navigator.navigateTo(NavigationDestination.DUPLICATES);
                 handled = true;
-            } else if (itemId == R.id.nav_passwords) {
-                navigator.navigateTo(NavigationDestination.PASSWORD_HOUSE);
-                handled = true;
             } else if (itemId == R.id.nav_security) {
                 navigator.navigateTo(NavigationDestination.SECURITY);
+                handled = true;
+            } else if (itemId == R.id.nav_me) {
+                navigator.navigateTo(NavigationDestination.ME);
                 handled = true;
             }
             if (handled && mainBackCallback != null) {
@@ -177,11 +198,11 @@ public class MainActivity extends AppCompatActivity {
             case DUPLICATES:
                 targetId = R.id.nav_duplicates;
                 break;
-            case PASSWORD_HOUSE:
-                targetId = R.id.nav_passwords;
-                break;
             case SECURITY:
                 targetId = R.id.nav_security;
+                break;
+            case ME:
+                targetId = R.id.nav_me;
                 break;
             default:
                 return;

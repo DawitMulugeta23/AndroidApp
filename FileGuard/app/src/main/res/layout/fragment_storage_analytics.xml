@@ -12,7 +12,8 @@
         style="@style/Widget.FileGuard.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        app:title="@string/title_storage_analytics" />
+        app:title="@string/title_storage_analytics"
+        app:menu="@menu/menu_storage_analytics" />
 
     <View
         android:layout_width="match_parent"

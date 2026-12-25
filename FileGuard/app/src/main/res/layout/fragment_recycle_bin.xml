@@ -85,6 +85,13 @@
                 android:layout_height="wrap_content"
                 android:text="@string/recycle_cat_audio" />
 
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_recycle_encrypted"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Encrypted" />
+
         </com.google.android.material.chip.ChipGroup>
 
     </HorizontalScrollView>

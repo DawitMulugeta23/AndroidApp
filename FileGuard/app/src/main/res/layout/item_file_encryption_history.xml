@@ -5,60 +5,80 @@
     style="@style/Widget.FileGuard.Card.Elevated"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="@dimen/spacing_small">
+    android:layout_marginBottom="@dimen/spacing_small"
+    android:clickable="true"
+    android:focusable="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:padding="@dimen/spacing_medium">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/cb_history_select"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:clickable="false"
+            android:focusable="false" />
 
-            <TextView
-                android:id="@+id/tv_enc_history_name"
-                style="@style/TextAppearance.FileGuard.Body"
-                android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/spacing_xs"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textStyle="bold"
-                android:ellipsize="middle"
-                android:singleLine="true"
-                android:text="source_document.pdf" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/tv_enc_history_name"
+                    style="@style/TextAppearance.FileGuard.Body"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textStyle="bold"
+                    android:ellipsize="middle"
+                    android:singleLine="true"
+                    android:text="source_document.pdf" />
+
+                <TextView
+                    android:id="@+id/tv_enc_history_type"
+                    style="@style/TextAppearance.FileGuard.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/spacing_xs"
+                    android:background="@drawable/bg_status_chip"
+                    android:paddingHorizontal="@dimen/spacing_small"
+                    android:paddingVertical="@dimen/spacing_xxs"
+                    android:text="ENCRYPT"
+                    android:textColor="@color/accent_primary" />
+
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/tv_enc_history_type"
-                style="@style/TextAppearance.FileGuard.Label"
+                android:id="@+id/tv_enc_history_meta"
+                style="@style/TextAppearance.FileGuard.Supporting"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_status_chip"
-                android:paddingHorizontal="@dimen/spacing_small"
-                android:paddingVertical="@dimen/spacing_xxs"
-                android:text="ENCRYPT"
-                android:textColor="@color/accent_primary" />
+                android:layout_marginTop="@dimen/spacing_xxs"
+                android:text="2.4 MB • Dec 19, 2026 15:40 • AES-256-GCM" />
+
+            <TextView
+                android:id="@+id/tv_enc_history_status"
+                style="@style/TextAppearance.FileGuard.Supporting"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xxs"
+                android:text="Status: SUCCESS"
+                android:textColor="@color/accent_secondary" />
 
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/tv_enc_history_meta"
-            style="@style/TextAppearance.FileGuard.Supporting"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_xxs"
-            android:text="2.4 MB • Dec 19, 2026 15:40 • AES-256-GCM" />
-
-        <TextView
-            android:id="@+id/tv_enc_history_status"
-            style="@style/TextAppearance.FileGuard.Supporting"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_xxs"
-            android:text="Status: SUCCESS"
-            android:textColor="@color/accent_secondary" />
 
     </LinearLayout>
 

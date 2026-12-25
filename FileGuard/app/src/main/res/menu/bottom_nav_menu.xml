@@ -13,11 +13,11 @@
         android:icon="@drawable/ic_duplicate"
         android:title="@string/nav_duplicates" />
     <item
-        android:id="@+id/nav_passwords"
-        android:icon="@drawable/ic_password"
-        android:title="@string/nav_passwords" />
-    <item
         android:id="@+id/nav_security"
         android:icon="@drawable/ic_security"
-        android:title="@string/nav_security" />
+        android:title="Security" />
+    <item
+        android:id="@+id/nav_me"
+        android:icon="@drawable/ic_settings"
+        android:title="Me" />
 </menu>

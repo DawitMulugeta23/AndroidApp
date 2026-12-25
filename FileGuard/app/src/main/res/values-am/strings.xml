@@ -9,8 +9,6 @@
     <string name="nav_home">ዋና ገጽ</string>
     <string name="nav_files">ፋይሎች</string>
     <string name="nav_duplicates">ተመሳሳይ</string>
-    <string name="nav_passwords">ይለፍ ቃል</string>
-    <string name="nav_security">ደህንነት</string>
 
     <!-- Dashboard Titles & Welcome -->
     <string name="welcome_title">እንኳን ወደ ፋይልጋርድ በደህና መጡ</string>

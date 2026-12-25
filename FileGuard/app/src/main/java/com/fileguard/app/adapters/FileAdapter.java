@@ -18,7 +18,9 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.checkbox.MaterialCheckBox;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * High-performance RecyclerView Adapter supporting List and Grid view modes, DiffUtil updates,
@@ -36,10 +38,12 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
     private static final int VIEW_TYPE_GRID = 2;
 
     private final List<FileItem> items = new ArrayList<>();
+    private final Set<String> boundSelectedIds = new HashSet<>();
     private final FileItemListener listener;
     private boolean isGridView = false;
     private boolean isMultiSelectMode = false;
     private boolean isSingleSelectMode = false;
+    private boolean isMultiFileSelectMode = false;
     private boolean showMoreButton = true;
     private boolean dimFiles = false;
 
@@ -50,6 +54,14 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
 
     public void setItems(List<FileItem> newItems) {
         List<FileItem> safeNewItems = newItems != null ? newItems : new ArrayList<>();
+        Set<String> prevSelectedSnapshot = new HashSet<>(boundSelectedIds);
+        Set<String> nextSelectedSnapshot = new HashSet<>();
+        for (FileItem item : safeNewItems) {
+            if (item != null && item.isSelected() && item.getId() != null) {
+                nextSelectedSnapshot.add(item.getId());
+            }
+        }
+
         DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override
             public int getOldListSize() {
@@ -74,18 +86,24 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
             public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
                 FileItem oldItem = items.get(oldItemPosition);
                 FileItem newItem = safeNewItems.get(newItemPosition);
+                String oldId = oldItem.getId();
+                String newId = newItem.getId();
                 String oldName = oldItem.getName() != null ? oldItem.getName() : "";
                 String newName = newItem.getName() != null ? newItem.getName() : "";
+                boolean wasSelected = oldId != null && prevSelectedSnapshot.contains(oldId);
+                boolean isSelected = newId != null && nextSelectedSnapshot.contains(newId);
                 return oldName.equals(newName) &&
                        oldItem.isDirectory() == newItem.isDirectory() &&
                        oldItem.getSize() == newItem.getSize() &&
                        oldItem.getLastModified() == newItem.getLastModified() &&
-                       oldItem.isSelected() == newItem.isSelected();
+                       wasSelected == isSelected;
             }
         });
 
         items.clear();
         items.addAll(safeNewItems);
+        boundSelectedIds.clear();
+        boundSelectedIds.addAll(nextSelectedSnapshot);
         diffResult.dispatchUpdatesTo(this);
     }
 
@@ -106,6 +124,13 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
     public void setSingleSelectMode(boolean singleSelectMode) {
         if (this.isSingleSelectMode != singleSelectMode) {
             this.isSingleSelectMode = singleSelectMode;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setMultiFileSelectMode(boolean multiFileSelectMode) {
+        if (this.isMultiFileSelectMode != multiFileSelectMode) {
+            this.isMultiFileSelectMode = multiFileSelectMode;
             notifyDataSetChanged();
         }
     }
@@ -140,7 +165,7 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
     @Override
     public void onBindViewHolder(@NonNull FileViewHolder holder, int position) {
         FileItem item = items.get(position);
-        holder.bind(item, isMultiSelectMode, isSingleSelectMode, showMoreButton, dimFiles, listener);
+        holder.bind(item, isMultiSelectMode, isSingleSelectMode, isMultiFileSelectMode, showMoreButton, dimFiles, listener);
     }
 
     @Override
@@ -168,7 +193,8 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
         }
 
         public void bind(FileItem item, boolean isMultiSelectMode, boolean isSingleSelectMode,
-                         boolean showMoreButton, boolean dimFiles, FileItemListener listener) {
+                         boolean isMultiFileSelectMode, boolean showMoreButton, boolean dimFiles,
+                         FileItemListener listener) {
             if (item == null) return;
 
             tvName.setText(item.getName());
@@ -191,22 +217,35 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.FileViewHolder
                 itemView.setAlpha(dimFiles ? 0.55f : 1.0f);
             }
 
-            // Selection Checkbox State
+            // Rectangle Checkbox State with clear right-sign (checkmark) tint
             if (cbSelect != null) {
-                boolean showCheckbox = isMultiSelectMode || (isSingleSelectMode && !item.isDirectory());
+                boolean showCheckbox = isMultiSelectMode || ((isSingleSelectMode || isMultiFileSelectMode) && !item.isDirectory());
                 cbSelect.setVisibility(showCheckbox ? View.VISIBLE : View.GONE);
+                if (showCheckbox) {
+                    int checkedColor = ContextCompat.getColor(itemView.getContext(), R.color.accent_primary);
+                    int uncheckedColor = ContextCompat.getColor(itemView.getContext(), R.color.text_secondary);
+                    cbSelect.setButtonTintList(new android.content.res.ColorStateList(
+                            new int[][]{
+                                    new int[]{android.R.attr.state_checked},
+                                    new int[]{}
+                            },
+                            new int[]{checkedColor, uncheckedColor}
+                    ));
+                }
                 cbSelect.setChecked(item.isSelected());
                 cbSelect.setClickable(false);
                 cbSelect.setFocusable(false);
             }
 
-            // Highlight selected card background
+            // Highlight selected card rectangle clearly (border + soft tint)
             if (item.isSelected()) {
                 cardView.setStrokeColor(ContextCompat.getColor(itemView.getContext(), R.color.accent_primary));
                 cardView.setStrokeWidth(4);
+                cardView.setCardBackgroundColor(ContextCompat.getColor(itemView.getContext(), R.color.accent_primary_soft));
             } else {
                 cardView.setStrokeColor(ContextCompat.getColor(itemView.getContext(), R.color.divider));
                 cardView.setStrokeWidth(2);
+                cardView.setCardBackgroundColor(ContextCompat.getColor(itemView.getContext(), R.color.surface));
             }
 
             // Click Callbacks

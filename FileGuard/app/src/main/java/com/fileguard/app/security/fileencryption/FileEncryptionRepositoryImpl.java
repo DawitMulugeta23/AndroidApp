@@ -26,6 +26,13 @@ public class FileEncryptionRepositoryImpl implements FileEncryptionRepository {
     @Override
     public void logOperation(String sourceName, String destName, String operationType, long fileSizeBytes,
                              String algorithm, int version, String status, long startedAt, long completedAt, String errorCode) {
+        logOperation(sourceName, destName, operationType, fileSizeBytes, algorithm, version, status, startedAt, completedAt, errorCode, "");
+    }
+
+    @Override
+    public void logOperation(String sourceName, String destName, String operationType, long fileSizeBytes,
+                             String algorithm, int version, String status, long startedAt, long completedAt,
+                             String errorCode, String destinationUri) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(DatabaseContract.FileEncryptionHistoryTable.COLUMN_SOURCE_DISPLAY_NAME, sourceName != null ? sourceName : "");
@@ -38,10 +45,15 @@ public class FileEncryptionRepositoryImpl implements FileEncryptionRepository {
         values.put(DatabaseContract.FileEncryptionHistoryTable.COLUMN_STARTED_AT, startedAt);
         values.put(DatabaseContract.FileEncryptionHistoryTable.COLUMN_COMPLETED_AT, completedAt);
         values.put(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ERROR_CODE, errorCode != null ? errorCode : "");
+        values.put(DatabaseContract.FileEncryptionHistoryTable.COLUMN_DESTINATION_URI, destinationUri != null ? destinationUri : "");
 
         try {
-            db.insert(DatabaseContract.FileEncryptionHistoryTable.TABLE_NAME, null, values);
-            AppLogger.i(TAG, "Logged " + operationType + " operation status: " + status);
+            long rowId = db.insert(DatabaseContract.FileEncryptionHistoryTable.TABLE_NAME, null, values);
+            if (rowId < 0) {
+                AppLogger.e(TAG, "Unable to insert " + operationType + " history row");
+                return;
+            }
+            AppLogger.i(TAG, "Logged " + operationType + " operation status: " + status + " (row " + rowId + ")");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error logging encryption history", e);
         }
@@ -58,19 +70,27 @@ public class FileEncryptionRepositoryImpl implements FileEncryptionRepository {
                 DatabaseContract.FileEncryptionHistoryTable.COLUMN_COMPLETED_AT + " DESC")) {
 
             if (cursor != null && cursor.moveToFirst()) {
-                int idCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ID);
-                int srcCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_SOURCE_DISPLAY_NAME);
-                int destCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_DESTINATION_DISPLAY_NAME);
-                int typeCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_OPERATION_TYPE);
-                int sizeCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_FILE_SIZE_BYTES);
-                int algCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ENCRYPTION_ALGORITHM);
-                int verCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_FORMAT_VERSION);
-                int statCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_OPERATION_STATUS);
-                int startCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_STARTED_AT);
-                int endCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_COMPLETED_AT);
-                int errCol = cursor.getColumnIndexOrThrow(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ERROR_CODE);
+                int idCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ID);
+                int srcCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_SOURCE_DISPLAY_NAME);
+                int destCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_DESTINATION_DISPLAY_NAME);
+                int typeCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_OPERATION_TYPE);
+                int sizeCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_FILE_SIZE_BYTES);
+                int algCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ENCRYPTION_ALGORITHM);
+                int verCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_FORMAT_VERSION);
+                int statCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_OPERATION_STATUS);
+                int startCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_STARTED_AT);
+                int endCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_COMPLETED_AT);
+                int errCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_ERROR_CODE);
+                int destUriCol = cursor.getColumnIndex(DatabaseContract.FileEncryptionHistoryTable.COLUMN_DESTINATION_URI);
 
                 do {
+                    String destUri = (destUriCol != -1 && !cursor.isNull(destUriCol)) ? cursor.getString(destUriCol) : "";
+                    if (idCol < 0 || srcCol < 0 || destCol < 0 || typeCol < 0 || sizeCol < 0
+                            || algCol < 0 || verCol < 0 || statCol < 0 || startCol < 0
+                            || endCol < 0 || errCol < 0) {
+                        AppLogger.e(TAG, "Encryption history schema is incomplete");
+                        break;
+                    }
                     list.add(new FileEncryptionHistoryItem(
                             cursor.getLong(idCol),
                             cursor.getString(srcCol),
@@ -82,7 +102,8 @@ public class FileEncryptionRepositoryImpl implements FileEncryptionRepository {
                             cursor.getString(statCol),
                             cursor.getLong(startCol),
                             cursor.getLong(endCol),
-                            cursor.getString(errCol)
+                            cursor.getString(errCol),
+                            destUri
                     ));
                 } while (cursor.moveToNext());
             }

@@ -350,6 +350,11 @@ public class DatabaseMigrationHandler {
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_REMINDER_DAYS, "INTEGER NOT NULL DEFAULT 0");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_CREATED_AT, "INTEGER NOT NULL DEFAULT 0");
         ensureColumn(db, pe, peCols, DatabaseContract.PasswordEntriesTable.COLUMN_UPDATED_AT, "INTEGER NOT NULL DEFAULT 0");
+
+        // file_encryption_history
+        String feh = DatabaseContract.FileEncryptionHistoryTable.TABLE_NAME;
+        Set<String> fehCols = getExistingColumns(db, feh);
+        ensureColumn(db, feh, fehCols, DatabaseContract.FileEncryptionHistoryTable.COLUMN_DESTINATION_URI, "TEXT");
     }
 
     private Set<String> getExistingColumns(SQLiteDatabase db, String tableName) {

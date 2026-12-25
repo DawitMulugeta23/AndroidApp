@@ -10,6 +10,7 @@ public enum FileFilter {
     IMAGES,
     VIDEOS,
     AUDIO,
+    LARGE_FILES,
     ARCHIVES,
     OTHERS
 }

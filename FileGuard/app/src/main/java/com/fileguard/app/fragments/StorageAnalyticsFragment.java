@@ -62,7 +62,17 @@ public class StorageAnalyticsFragment extends BaseFragment {
     private void initViews(View view) {
         MaterialToolbar toolbar = view.findViewById(R.id.analytics_toolbar);
         if (toolbar != null) {
-            toolbar.setNavigationIcon(R.drawable.ic_storage);
+            toolbar.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == R.id.action_analytics_back) {
+                    if (getParentFragmentManager().getBackStackEntryCount() > 0) {
+                        getParentFragmentManager().popBackStack();
+                    } else if (getActivity() != null) {
+                        getActivity().onBackPressed();
+                    }
+                    return true;
+                }
+                return false;
+            });
         }
 
         layoutVolumesContainer = view.findViewById(R.id.layout_volumes_container);

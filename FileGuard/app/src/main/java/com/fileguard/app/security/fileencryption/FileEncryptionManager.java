@@ -83,6 +83,13 @@ public class FileEncryptionManager {
                 }
             }
 
+            // Prevent encrypting an already-encrypted file (.fgenc / .enc / FGENC binary header)
+            if (isAlreadyEncryptedFile(context, sourceUri, sourceName)) {
+                String msg = "'" + sourceName + "' is already encrypted and cannot be encrypted again.";
+                logSafe(repository, sourceName, "", "ENCRYPT", sourceSize, "FAILED", startTime, "ALREADY_ENCRYPTED");
+                return new EncryptionResult(false, null, sourceName, 0, System.currentTimeMillis() - startTime, msg);
+            }
+
             String targetFileName = CryptoWorkflowHelper.buildProposedEncryptedFileName(sourceName, customOutputName);
 
             // 2. Stage encrypted output into private cache temp file first
@@ -156,8 +163,9 @@ public class FileEncryptionManager {
                 siblingPartFile = null;
                 cleanFile(tempStagingFile);
 
-                logSafe(repository, sourceName, targetFileName, "ENCRYPT", sourceSize, "SUCCESS", startTime, null);
-                return new EncryptionResult(true, Uri.fromFile(targetFile), targetFileName, encryptedBytes, System.currentTimeMillis() - startTime, null);
+                Uri targetUri = Uri.fromFile(targetFile);
+                logSafeWithUri(repository, sourceName, targetFileName, "ENCRYPT", encryptedBytes, "SUCCESS", startTime, null, targetUri.toString());
+                return new EncryptionResult(true, targetUri, targetFileName, encryptedBytes, System.currentTimeMillis() - startTime, null);
             } else {
                 Uri resolvedDirUri = resolveTreeDirectoryUri(context, destinationFolderUri);
                 DocumentFile destDir = resolvedDirUri != null ? DocumentFile.fromSingleUri(context, resolvedDirUri) : null;
@@ -214,7 +222,7 @@ public class FileEncryptionManager {
                 createdSafFile = null;
                 cleanFile(tempStagingFile);
 
-                logSafe(repository, sourceName, finalName, "ENCRYPT", sourceSize, "SUCCESS", startTime, null);
+                logSafeWithUri(repository, sourceName, finalName, "ENCRYPT", encryptedBytes, "SUCCESS", startTime, null, finalUri.toString());
                 return new EncryptionResult(true, finalUri, finalName, encryptedBytes, System.currentTimeMillis() - startTime, null);
             }
         } catch (OutOfMemoryError oom) {
@@ -440,11 +448,51 @@ public class FileEncryptionManager {
         }
     }
 
+    /**
+     * Checks both filename extension (.fgenc / .enc) and actual binary header magic bytes ("FGENC")
+     * so already-encrypted files (even if renamed) cannot be encrypted again.
+     */
+    public static boolean isAlreadyEncryptedFile(Context context, Uri uri, String displayName) {
+        if (CryptoWorkflowHelper.isAlreadyEncryptedFileName(displayName)) {
+            return true;
+        }
+        if (uri == null || context == null) {
+            return false;
+        }
+        byte[] magic = FileEncryptionMetadata.MAGIC_BYTES;
+        byte[] header = new byte[magic.length];
+        try (InputStream in = openInputStream(context, uri)) {
+            if (in == null) return false;
+            int totalRead = 0;
+            while (totalRead < magic.length) {
+                int r = in.read(header, totalRead, magic.length - totalRead);
+                if (r <= 0) break;
+                totalRead += r;
+            }
+            if (totalRead == magic.length) {
+                for (int i = 0; i < magic.length; i++) {
+                    if (header[i] != magic[i]) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
     static void logSafe(FileEncryptionRepository repository, String sourceName, String destName,
                         String opType, long sizeBytes, String status, long startedAt, String errorCode) {
+        logSafeWithUri(repository, sourceName, destName, opType, sizeBytes, status, startedAt, errorCode, "");
+    }
+
+    static void logSafeWithUri(FileEncryptionRepository repository, String sourceName, String destName,
+                               String opType, long sizeBytes, String status, long startedAt,
+                               String errorCode, String destinationUri) {
         if (repository == null) return;
         try {
-            repository.logOperation(sourceName, destName, opType, sizeBytes, "AES-256-GCM", 1, status, startedAt, System.currentTimeMillis(), errorCode);
+            repository.logOperation(sourceName, destName, opType, sizeBytes, "AES-256-GCM", 1, status, startedAt, System.currentTimeMillis(), errorCode, destinationUri);
         } catch (Exception e) {
             AppLogger.w(TAG, "Unable to log operation history: " + e.getMessage());
         }

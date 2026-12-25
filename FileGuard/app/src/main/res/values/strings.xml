@@ -3,13 +3,23 @@
     <string name="app_name">FileGuard</string>
     <string name="app_tagline">Advanced File Management &amp; Security</string>
     <string name="app_version_fmt">Version %1$s</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_previous">Previous</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get Started</string>
+    <string name="action_back">Back</string>
+    <string name="title_vault">Vault</string>
+    <string name="onboarding_title_1">Organize your files</string>
+    <string name="onboarding_description_1">Browse, search, and keep your device storage neatly organized.</string>
+    <string name="onboarding_title_2">Protect what matters</string>
+    <string name="onboarding_description_2">Encrypt sensitive files and keep private information safely secured.</string>
+    <string name="onboarding_title_3">Clean storage with confidence</string>
+    <string name="onboarding_description_3">Find duplicates and large files, then clean up safely with FileGuard.</string>
 
     <!-- Bottom Navigation Labels -->
     <string name="nav_home">Home</string>
     <string name="nav_files">Files</string>
     <string name="nav_duplicates">Duplicates</string>
-    <string name="nav_passwords">Passwords</string>
-    <string name="nav_security">Security</string>
 
     <!-- Dashboard Titles & Welcome -->
     <string name="welcome_title">Welcome to FileGuard</string>

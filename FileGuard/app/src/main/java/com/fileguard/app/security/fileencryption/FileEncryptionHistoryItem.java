@@ -16,11 +16,20 @@ public class FileEncryptionHistoryItem {
     private final long startedAt;
     private final long completedAt;
     private final String errorCode;
+    private final String destinationUri;
 
     public FileEncryptionHistoryItem(long id, String sourceDisplayName, String destinationDisplayName,
                                       String operationType, long fileSizeBytes, String encryptionAlgorithm,
                                       int formatVersion, String operationStatus, long startedAt,
                                       long completedAt, String errorCode) {
+        this(id, sourceDisplayName, destinationDisplayName, operationType, fileSizeBytes,
+                encryptionAlgorithm, formatVersion, operationStatus, startedAt, completedAt, errorCode, "");
+    }
+
+    public FileEncryptionHistoryItem(long id, String sourceDisplayName, String destinationDisplayName,
+                                      String operationType, long fileSizeBytes, String encryptionAlgorithm,
+                                      int formatVersion, String operationStatus, long startedAt,
+                                      long completedAt, String errorCode, String destinationUri) {
         this.id = id;
         this.sourceDisplayName = sourceDisplayName;
         this.destinationDisplayName = destinationDisplayName;
@@ -32,6 +41,7 @@ public class FileEncryptionHistoryItem {
         this.startedAt = startedAt;
         this.completedAt = completedAt;
         this.errorCode = errorCode != null ? errorCode : "";
+        this.destinationUri = destinationUri != null ? destinationUri : "";
     }
 
     public long getId() {
@@ -76,5 +86,18 @@ public class FileEncryptionHistoryItem {
 
     public String getErrorCode() {
         return errorCode;
+    }
+
+    public String getDestinationUri() {
+        return destinationUri;
+    }
+
+    public String getEffectiveDisplayName() {
+        if (destinationDisplayName != null && !destinationDisplayName.trim().isEmpty()) {
+            return destinationDisplayName.trim();
+        }
+        return sourceDisplayName != null && !sourceDisplayName.trim().isEmpty()
+                ? sourceDisplayName.trim()
+                : "File";
     }
 }
