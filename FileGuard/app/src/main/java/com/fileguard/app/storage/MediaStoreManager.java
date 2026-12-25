@@ -32,14 +32,27 @@ public class MediaStoreManager {
         List<FileItem> fileItems = new ArrayList<>();
         ContentResolver resolver = context.getContentResolver();
 
-        String[] projection = new String[]{
-                MediaStore.MediaColumns._ID,
-                MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.DATE_MODIFIED,
-                MediaStore.MediaColumns.DATA
-        };
+        boolean isFilesCollection = collectionUri != null
+                && collectionUri.toString().equals(MediaStore.Files.getContentUri("external").toString());
+
+        String[] projection = isFilesCollection
+                ? new String[]{
+                        MediaStore.MediaColumns._ID,
+                        MediaStore.MediaColumns.DISPLAY_NAME,
+                        MediaStore.MediaColumns.SIZE,
+                        MediaStore.MediaColumns.MIME_TYPE,
+                        MediaStore.MediaColumns.DATE_MODIFIED,
+                        MediaStore.MediaColumns.DATA,
+                        MediaStore.Files.FileColumns.MEDIA_TYPE
+                }
+                : new String[]{
+                        MediaStore.MediaColumns._ID,
+                        MediaStore.MediaColumns.DISPLAY_NAME,
+                        MediaStore.MediaColumns.SIZE,
+                        MediaStore.MediaColumns.MIME_TYPE,
+                        MediaStore.MediaColumns.DATE_MODIFIED,
+                        MediaStore.MediaColumns.DATA
+                };
 
         try (Cursor cursor = resolver.query(collectionUri, projection, selection, selectionArgs, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
             if (cursor != null && cursor.moveToFirst()) {
@@ -49,6 +62,7 @@ public class MediaStoreManager {
                 int mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
                 int dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
                 int dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA);
+                int mediaTypeCol = isFilesCollection ? cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE) : -1;
 
                 do {
                     if (idCol == -1 || cursor.isNull(idCol)) continue;
@@ -58,6 +72,19 @@ public class MediaStoreManager {
                     String rawMime = (mimeCol != -1 && !cursor.isNull(mimeCol)) ? cursor.getString(mimeCol) : null;
                     long date = (dateCol != -1 && !cursor.isNull(dateCol)) ? cursor.getLong(dateCol) : 0L;
                     String dataPath = (dataCol != -1 && !cursor.isNull(dataCol)) ? cursor.getString(dataCol) : null;
+
+                    if (dataPath != null && !dataPath.isEmpty() && new java.io.File(dataPath).isDirectory()) {
+                        continue;
+                    }
+                    // On Android 11+ scoped storage where File.isDirectory() may return false,
+                    // skip MediaStore.Files directory-like entries (no media type, no MIME, 0 bytes, no extension).
+                    if (isFilesCollection && mediaTypeCol != -1 && !cursor.isNull(mediaTypeCol)
+                            && cursor.getInt(mediaTypeCol) == MediaStore.Files.FileColumns.MEDIA_TYPE_NONE
+                            && (rawMime == null || rawMime.isEmpty())
+                            && size == 0L
+                            && (rawName == null || !rawName.contains("."))) {
+                        continue;
+                    }
 
                     String resolvedName;
                     if (rawName != null && !rawName.isEmpty()) {
@@ -104,30 +131,28 @@ public class MediaStoreManager {
 
     public List<FileItem> queryAllDeviceFiles() {
         List<FileItem> allFiles = new ArrayList<>();
-        Set<String> seenIds = new HashSet<>();
+        Set<String> seenKeys = new HashSet<>();
 
         // Query Files.getContentUri("external") first for general document/archive/pdf/apk support
-        for (FileItem item : queryMediaFiles(MediaStore.Files.getContentUri("external"), null, null)) {
-            if (item != null && seenIds.add(item.getId())) {
-                allFiles.add(item);
-            }
-        }
-        for (FileItem item : queryMediaFiles(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null)) {
-            if (item != null && seenIds.add(item.getId())) {
-                allFiles.add(item);
-            }
-        }
-        for (FileItem item : queryMediaFiles(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null)) {
-            if (item != null && seenIds.add(item.getId())) {
-                allFiles.add(item);
-            }
-        }
-        for (FileItem item : queryMediaFiles(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null, null)) {
-            if (item != null && seenIds.add(item.getId())) {
-                allFiles.add(item);
-            }
-        }
+        addUniqueFiles(allFiles, seenKeys, queryMediaFiles(MediaStore.Files.getContentUri("external"), null, null));
+        addUniqueFiles(allFiles, seenKeys, queryMediaFiles(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null));
+        addUniqueFiles(allFiles, seenKeys, queryMediaFiles(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null));
+        addUniqueFiles(allFiles, seenKeys, queryMediaFiles(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null, null));
         return allFiles;
+    }
+
+    private void addUniqueFiles(List<FileItem> target, Set<String> seenKeys, List<FileItem> source) {
+        if (source == null) return;
+        for (FileItem item : source) {
+            if (item == null) continue;
+            String path = item.getPath();
+            String key = (path != null && path.startsWith("/"))
+                    ? "path:" + path
+                    : (item.getUri() != null ? "uri:" + item.getUri().toString() : "id:" + item.getId());
+            if (seenKeys.add(key)) {
+                target.add(item);
+            }
+        }
     }
 
     public void registerContentObserver(ContentObserver observer) {

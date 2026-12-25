@@ -433,7 +433,7 @@ public class FileEncryptionViewModel extends AndroidViewModel {
             try {
                 EncryptionResult result = FileEncryptionManager.encryptFile(
                         getApplication(), sourceUri, destFolderUri, customOutputName, overwriteExisting,
-                        passwordCopy, cancelFlag,
+                        true, passwordCopy, cancelFlag,
                         (bytesProcessed, totalBytes) -> {
                             if (totalBytes > 0) {
                                 int pct = (int) Math.min(100, (bytesProcessed * 100.0) / totalBytes);
@@ -599,6 +599,7 @@ public class FileEncryptionViewModel extends AndroidViewModel {
         executor.execute(() -> {
             int success = 0;
             int failed = 0;
+            int originalsNotDeleted = 0;
             List<String> failedDetails = new ArrayList<>();
             java.io.File destDir = "file".equalsIgnoreCase(destFolderUri.getScheme()) && destFolderUri.getPath() != null
                     ? new java.io.File(destFolderUri.getPath())
@@ -626,7 +627,7 @@ public class FileEncryptionViewModel extends AndroidViewModel {
                     }
 
                     EncryptionResult res = FileEncryptionManager.encryptFile(
-                            getApplication(), srcUri, destFolderUri, outName, false,
+                            getApplication(), srcUri, destFolderUri, outName, false, true,
                             passwordCopy, cancelFlag,
                             (bytesProcessed, totalBytes) -> {
                                 int filePct = totalBytes > 0 ? (int) Math.min(100, (bytesProcessed * 100.0) / totalBytes) : 0;
@@ -638,6 +639,9 @@ public class FileEncryptionViewModel extends AndroidViewModel {
 
                     if (res.isSuccess()) {
                         success++;
+                        if (!res.isOriginalDeleted()) {
+                            originalsNotDeleted++;
+                        }
                     } else if (cancelFlag.get()) {
                         break;
                     } else {
@@ -648,7 +652,7 @@ public class FileEncryptionViewModel extends AndroidViewModel {
 
                 boolean cancelled = cancelFlag.get();
                 StringBuilder summary = new StringBuilder();
-                summary.append("Encrypted ").append(success).append(" of ").append(batch.size()).append(" files.");
+                summary.append("Encrypted ").append(success).append(" of ").append(batch.size()).append(" files (.fgenc).");
                 if (failed > 0) {
                     summary.append("\n\nFailed/Skipped (").append(failed).append("):");
                     for (String d : failedDetails) {
@@ -658,10 +662,13 @@ public class FileEncryptionViewModel extends AndroidViewModel {
                 if (cancelled) {
                     summary.append("\n\nOperation was cancelled.");
                     session.onCancelled(summary.toString());
-                } else if (failed == 0) {
-                    summary.append("\n\nOriginal source files were preserved.");
+                } else if (failed == 0 && originalsNotDeleted == 0) {
+                    summary.append("\n\nOriginal source files were deleted.");
                     session.onSuccess("Encrypted " + success + " files.");
                 } else if (success > 0) {
+                    if (originalsNotDeleted > 0) {
+                        summary.append("\n\nNote: ").append(originalsNotDeleted).append(" original file(s) could not be deleted.");
+                    }
                     session.onSuccess("Encrypted " + success + " files (" + failed + " skipped/failed).");
                 } else {
                     session.onFailure("Encryption failed for all selected files.");

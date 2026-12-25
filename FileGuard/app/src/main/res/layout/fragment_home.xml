@@ -38,14 +38,36 @@
                 android:maxLines="1"
                 android:text="@string/app_name" />
 
-            <ImageButton
-                android:id="@+id/btn_notifications"
+            <FrameLayout
                 android:layout_width="@dimen/min_touch_target"
-                android:layout_height="@dimen/min_touch_target"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/cd_notifications"
-                android:src="@drawable/ic_notifications"
-                app:tint="@color/text_secondary" />
+                android:layout_height="@dimen/min_touch_target">
+
+                <ImageButton
+                    android:id="@+id/btn_notifications"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/cd_notifications"
+                    android:src="@drawable/ic_notifications"
+                    app:tint="@color/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tv_notifications_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="18dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_notification_badge"
+                    android:gravity="center"
+                    android:minWidth="18dp"
+                    android:paddingHorizontal="4dp"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <ImageButton
                 android:id="@+id/btn_settings"

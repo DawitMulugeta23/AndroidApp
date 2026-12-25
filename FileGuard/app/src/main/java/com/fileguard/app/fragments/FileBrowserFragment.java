@@ -1290,15 +1290,23 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
     }
 
     private void promptLockItem(FileItem item) {
+        if (!item.isDirectory() && item.getName() != null
+                && item.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".fgenc")) {
+            Toast.makeText(requireContext(), "This file is already encrypted (.fgenc).", Toast.LENGTH_SHORT).show();
+            return;
+        }
         View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_vault_lock, null);
         EditText password = dialogView.findViewById(R.id.et_vault_lock_password);
         EditText confirm = dialogView.findViewById(R.id.et_vault_lock_confirm);
+        String msg = item.isDirectory()
+                ? "Encrypt all files inside this folder as .fgenc in place and delete the originals?"
+                : "Encrypt this file as " + item.getName() + ".fgenc at this location and delete the original?";
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Lock " + item.getName())
                 .setView(dialogView)
-                .setMessage("Encrypt this item and delete the original after successful encryption?")
+                .setMessage(msg)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Encrypt & Delete", (d, which) -> {
+                .setPositiveButton("Encrypt & Lock", (d, which) -> {
                     char[] pwd = password.getText().toString().toCharArray();
                     char[] confirmation = confirm.getText().toString().toCharArray();
                     if (pwd.length == 0 || !new String(pwd).equals(new String(confirmation))) {
@@ -1339,8 +1347,9 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
 
         java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
             try {
+                File originalFile = new File(path);
                 PhysicalVaultManager manager = new PhysicalVaultManager(requireContext());
-                File quarantined = manager.quarantine(new File(path), password,
+                File encryptedTarget = manager.encryptInPlace(originalFile, password,
                         (progress, stage, detail) -> requireActivity().runOnUiThread(() -> {
                             if (!progressDialog.isShowing()) return;
                             phase.setText(stage);
@@ -1348,22 +1357,22 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                             percent.setText(progress + "%");
                             bar.setProgress(progress);
                         }));
-                requireActivity().runOnUiThread(() -> {
-                    phase.setText("Deleting originals");
-                    message.setText("Encrypting complete. Removing original item...");
-                    percent.setText("98%");
-                    bar.setProgress(98);
-                });
-                if (lockedItemsStore.lock(itemUriString(item), path, item.getName(), item.isDirectory(), password,
-                        quarantined.getAbsolutePath(), path)) {
-                    deleteOriginalLockedItem(new File(path));
+                String lockedPath = encryptedTarget.getAbsolutePath();
+                String lockedUri = android.net.Uri.fromFile(encryptedTarget).toString();
+                String lockedName = encryptedTarget.getName();
+                if (lockedItemsStore.lock(lockedUri, lockedPath, lockedName, item.isDirectory(), password,
+                        lockedPath, path)) {
                     requireActivity().runOnUiThread(() -> {
                         percent.setText("100%");
                         bar.setProgress(100);
                         phase.setText("Complete");
-                        message.setText(item.getName() + " encrypted and original deleted");
+                        message.setText(lockedName + " saved and original deleted");
                         progressDialog.dismiss();
-                        Toast.makeText(requireContext(), item.getName() + " encrypted and original deleted", Toast.LENGTH_LONG).show();
+                        Toast.makeText(requireContext(),
+                                item.isDirectory()
+                                        ? item.getName() + " locked (.fgenc files saved in folder)"
+                                        : lockedName + " saved and original deleted",
+                                Toast.LENGTH_LONG).show();
                         viewModel.reloadCurrentFolder();
                     });
                 } else {
@@ -1378,14 +1387,6 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                 java.util.Arrays.fill(password, '\0');
             }
         });
-    }
-
-    private void deleteOriginalLockedItem(File item) throws IOException {
-        if (item.isDirectory()) {
-            File[] children = item.listFiles();
-            if (children != null) for (File child : children) deleteOriginalLockedItem(child);
-        }
-        if (!item.delete()) throw new IOException("Unable to delete " + item.getAbsolutePath());
     }
 
     private void promptUnlockItem(FileItem item) {
@@ -1403,29 +1404,16 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                     char[] pwd = password.getText().toString().toCharArray();
                     if (lockedItemsStore.verify(itemUriString(item), item.getPath(), pwd)) {
                         IntrusionCaptureManager.reset(requireContext());
-                        LockedItemsStore.LockedItem locked = null;
-                        for (LockedItemsStore.LockedItem candidate : lockedItemsStore.getItems()) {
-                            if (itemUriString(item).equals(candidate.uri)
-                                    || (item.getPath() != null && item.getPath().equals(candidate.path))) {
-                                locked = candidate;
-                                break;
-                            }
-                        }
+                        LockedItemsStore.LockedItem locked = lockedItemsStore.find(itemUriString(item), item.getPath());
                         if (locked != null && !locked.quarantinePath.isEmpty()) {
-                            try {
-                                String restorePath = locked.originalPath;
-                                if (restorePath == null || restorePath.isEmpty()) restorePath = locked.path;
-                                new PhysicalVaultManager(requireContext()).restore(
-                                        new java.io.File(locked.quarantinePath),
-                                        new java.io.File(restorePath), pwd);
-                                lockedItemsStore.remove(locked.uri,
-                                        restorePath != null ? restorePath : locked.path);
-                                viewModel.reloadCurrentFolder();
-                            } catch (Exception e) {
-                                Toast.makeText(requireContext(), "Unable to restore item: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            startLockedItemUnlock(item, locked, pwd.clone(), false);
+                        } else {
+                            if (locked != null) {
+                                lockedItemsStore.remove(locked.uri, locked.path);
                             }
+                            viewModel.reloadCurrentFolder();
+                            Toast.makeText(requireContext(), item.getName() + " unlocked", Toast.LENGTH_SHORT).show();
                         }
-                        Toast.makeText(requireContext(), item.getName() + " unlocked", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
                         IntrusionCaptureManager.handleWrongPassword(requireContext(), item.getName());
@@ -1433,6 +1421,78 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                     java.util.Arrays.fill(pwd, '\0');
                 })
                 .show();
+    }
+
+    private void startLockedItemUnlock(FileItem item, LockedItemsStore.LockedItem locked, char[] password, boolean openAfterUnlock) {
+        View progressView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_crypto_progress, null);
+        android.widget.TextView title = progressView.findViewById(R.id.tv_crypto_progress_title);
+        android.widget.TextView phase = progressView.findViewById(R.id.tv_crypto_progress_phase);
+        android.widget.TextView message = progressView.findViewById(R.id.tv_crypto_progress_message);
+        android.widget.TextView percent = progressView.findViewById(R.id.tv_crypto_progress_percent);
+        com.google.android.material.progressindicator.LinearProgressIndicator bar =
+                progressView.findViewById(R.id.progress_crypto_dialog);
+        title.setText("Unlocking " + item.getName());
+        phase.setText("Preparing");
+        message.setText("Decrypting and restoring original file...");
+        percent.setText("0%");
+        bar.setProgress(0);
+
+        AlertDialog progressDialog = new MaterialAlertDialogBuilder(requireContext())
+                .setView(progressView)
+                .setCancelable(false)
+                .create();
+        progressDialog.show();
+
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                String restorePath = locked.originalPath;
+                if (restorePath == null || restorePath.isEmpty()) restorePath = locked.path;
+                File restored = new PhysicalVaultManager(requireContext()).restoreInPlace(
+                        new File(locked.quarantinePath),
+                        new File(restorePath),
+                        password,
+                        (progress, stage, detail) -> requireActivity().runOnUiThread(() -> {
+                            if (!progressDialog.isShowing()) return;
+                            phase.setText(stage);
+                            message.setText(detail);
+                            percent.setText(progress + "%");
+                            bar.setProgress(progress);
+                        })
+                );
+                lockedItemsStore.remove(locked.uri, locked.path);
+                requireActivity().runOnUiThread(() -> {
+                    percent.setText("100%");
+                    bar.setProgress(100);
+                    phase.setText("Complete");
+                    message.setText(restored.getName() + " unlocked and restored");
+                    progressDialog.dismiss();
+                    Toast.makeText(requireContext(), restored.getName() + " unlocked", Toast.LENGTH_SHORT).show();
+                    viewModel.reloadCurrentFolder();
+                    if (openAfterUnlock && !restored.isDirectory()) {
+                        FileItem restoredItem = new FileItem(
+                                android.net.Uri.fromFile(restored).toString(),
+                                restored.getName(),
+                                android.net.Uri.fromFile(restored),
+                                restored.getParentFile() != null ? android.net.Uri.fromFile(restored.getParentFile()) : null,
+                                restored.getAbsolutePath(),
+                                restored.length(),
+                                FileOperationService.getMimeTypeFromExtension(
+                                        com.fileguard.app.services.DashboardStatsCalculator.extractExtension(restored.getName())),
+                                restored.lastModified(),
+                                false
+                        );
+                        FileOperationService.openFile(requireContext(), restoredItem);
+                    }
+                });
+            } catch (Exception e) {
+                requireActivity().runOnUiThread(() -> {
+                    progressDialog.dismiss();
+                    Toast.makeText(requireContext(), "Unable to restore item: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            } finally {
+                java.util.Arrays.fill(password, '\0');
+            }
+        });
     }
 
     private void promptUnlockToOpen(FileItem item) {
@@ -1457,7 +1517,12 @@ public class FileBrowserFragment extends BaseFragment implements FileAdapter.Fil
                         navigateIntoDirectory(item);
                     } else {
                         IntrusionCaptureManager.reset(requireContext());
-                        FileOperationService.openFile(requireContext(), item);
+                        LockedItemsStore.LockedItem locked = lockedItemsStore.find(itemUriString(item), item.getPath());
+                        if (locked != null && !locked.quarantinePath.isEmpty()) {
+                            startLockedItemUnlock(item, locked, pwd.clone(), true);
+                        } else {
+                            FileOperationService.openFile(requireContext(), item);
+                        }
                     }
                     java.util.Arrays.fill(pwd, '\0');
                 })

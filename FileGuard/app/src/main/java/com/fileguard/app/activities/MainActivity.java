@@ -17,6 +17,7 @@ import androidx.fragment.app.FragmentManager;
 import com.fileguard.app.R;
 import com.fileguard.app.fragments.NotificationsBottomSheet;
 import com.fileguard.app.security.AppLockManager;
+import com.fileguard.app.security.IntrusionCaptureManager;
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.navigation.AppNavigator;
 import com.fileguard.app.navigation.NavigationDestination;
@@ -38,13 +39,14 @@ public class MainActivity extends AppCompatActivity {
     private BottomNavigationView bottomNavigationView;
     private OnBackPressedCallback mainBackCallback;
     private ActivityResultLauncher<String[]> storagePermissionLauncher;
-    private boolean appLockChecked;
+    private boolean appLockActive;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         AppLockManager lockManager = new AppLockManager(this);
         if (lockManager.isEnabled() && (savedInstanceState == null || lockManager.shouldLockOnResume())) {
+            appLockActive = true;
             startActivity(new Intent(this, AppLockActivity.class));
         }
         EdgeToEdge.enable(this);
@@ -86,19 +88,28 @@ public class MainActivity extends AppCompatActivity {
             navigator.navigateTo(NavigationDestination.HOME);
         }
         updateBackCallbackState();
-        checkOpenNotificationsExtra(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        checkOpenNotificationsExtra(intent);
+        AppLockManager lockManager = new AppLockManager(this);
+        if (!lockManager.isEnabled() || !lockManager.shouldLockOnResume()) {
+            maybeOpenPendingNotifications();
+        }
     }
 
-    private void checkOpenNotificationsExtra(Intent intent) {
-        if (intent != null && intent.getBooleanExtra("extra_open_notifications", false)) {
+    private void maybeOpenPendingNotifications() {
+        Intent intent = getIntent();
+        boolean fromIntent = intent != null && intent.getBooleanExtra("extra_open_notifications", false);
+        if (fromIntent) {
             intent.removeExtra("extra_open_notifications");
+        }
+        boolean fromIntrusion = IntrusionCaptureManager.consumePendingOpenNotifications(this);
+        if ((fromIntent || fromIntrusion)
+                && !getSupportFragmentManager().isStateSaved()
+                && getSupportFragmentManager().findFragmentByTag("NotificationsBottomSheet") == null) {
             NotificationsBottomSheet bottomSheet = new NotificationsBottomSheet();
             bottomSheet.show(getSupportFragmentManager(), "NotificationsBottomSheet");
         }
@@ -109,14 +120,22 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         AppLockManager lockManager = new AppLockManager(this);
         if (lockManager.isEnabled() && lockManager.shouldLockOnResume()) {
-            startActivity(new Intent(this, AppLockActivity.class));
+            if (!appLockActive) {
+                appLockActive = true;
+                startActivity(new Intent(this, AppLockActivity.class));
+            }
+            return;
         }
+        appLockActive = false;
+        maybeOpenPendingNotifications();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        new AppLockManager(this).markBackgrounded();
+        if (!appLockActive) {
+            new AppLockManager(this).markBackgrounded();
+        }
     }
 
     private void setupBackNavigation() {

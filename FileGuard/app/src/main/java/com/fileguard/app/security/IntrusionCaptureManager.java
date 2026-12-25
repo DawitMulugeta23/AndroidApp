@@ -47,6 +47,9 @@ public final class IntrusionCaptureManager {
     private static final String PREFS = "fileguard_intrusion";
     private static final String WRONG_ATTEMPTS = "wrong_attempts";
     private static final String LAST_TARGET_FILE = "last_target_file";
+    private static final String PENDING_OPEN_NOTIFICATIONS = "pending_open_notifications";
+    private static final String ALERT_COUNT = "alert_count";
+    private static final String LAST_INTRUSION_TIME = "last_intrusion_time";
 
     public interface OnCaptureCompleteListener {
         void onCaptureComplete(File captureFile, Bitmap photo);
@@ -72,13 +75,20 @@ public final class IntrusionCaptureManager {
             return false;
         }
 
+        int newAlertCount = prefs.getInt(ALERT_COUNT, 0) + 1;
+        prefs.edit()
+                .putBoolean(PENDING_OPEN_NOTIFICATIONS, true)
+                .putInt(ALERT_COUNT, newAlertCount)
+                .putLong(LAST_INTRUSION_TIME, System.currentTimeMillis())
+                .apply();
+
         Runnable performLockAndNotifyAction = () -> {
             if (hasCameraPermission(context)) {
                 captureSilentSelfie(context, (captureFile, photo) -> new Handler(Looper.getMainLooper()).post(() -> {
                     showNotificationWithPhoto(context, count, photo, safeFileName);
 
                     if (lockManager.isEnabled()) {
-                        lockManager.markBackgrounded();
+                        lockManager.markLockedImmediately();
                         Intent lockIntent = new Intent(context, AppLockActivity.class);
                         lockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                         context.startActivity(lockIntent);
@@ -87,7 +97,7 @@ public final class IntrusionCaptureManager {
             } else {
                 showNotificationWithPhoto(context, count, null, safeFileName);
                 if (lockManager.isEnabled()) {
-                    lockManager.markBackgrounded();
+                    lockManager.markLockedImmediately();
                     Intent lockIntent = new Intent(context, AppLockActivity.class);
                     lockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                     context.startActivity(lockIntent);
@@ -124,12 +134,53 @@ public final class IntrusionCaptureManager {
 
     public static void clearLatestCapture(Context context) {
         if (context == null) return;
-        reset(context);
-        File photoFile = getLatestCaptureFile(context);
-        if (photoFile != null && photoFile.exists()) {
-            photoFile.delete();
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(WRONG_ATTEMPTS)
+                .remove(ALERT_COUNT)
+                .remove(PENDING_OPEN_NOTIFICATIONS)
+                .remove(LAST_INTRUSION_TIME)
+                .remove(LAST_TARGET_FILE)
+                .apply();
+        File dir = new File(context.getFilesDir(), "intrusion_captures");
+        if (dir.exists()) {
+            File[] files = dir.listFiles((d, name) -> name.endsWith(".jpg"));
+            if (files != null) {
+                for (File f : files) {
+                    f.delete();
+                }
+            }
         }
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID);
+    }
+
+    public static boolean consumePendingOpenNotifications(Context context) {
+        if (context == null) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean pending = prefs.getBoolean(PENDING_OPEN_NOTIFICATIONS, false);
+        if (pending) {
+            prefs.edit().putBoolean(PENDING_OPEN_NOTIFICATIONS, false).apply();
+        }
+        return pending;
+    }
+
+    public static int getNotificationCount(Context context) {
+        if (context == null) return 0;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int alertCount = Math.max(0, prefs.getInt(ALERT_COUNT, 0));
+        if (alertCount > 0) {
+            return alertCount;
+        }
+        File latest = getLatestCaptureFile(context);
+        return (latest != null && latest.exists() && latest.length() > 0) ? 1 : 0;
+    }
+
+    public static long getLatestIntrusionTime(Context context) {
+        if (context == null) return 0L;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long saved = prefs.getLong(LAST_INTRUSION_TIME, 0L);
+        if (saved > 0L) return saved;
+        File latest = getLatestCaptureFile(context);
+        return (latest != null && latest.exists()) ? latest.lastModified() : 0L;
     }
 
     public static File getLatestCaptureFile(Context context) {

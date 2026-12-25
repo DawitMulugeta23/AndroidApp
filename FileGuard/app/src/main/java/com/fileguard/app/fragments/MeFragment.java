@@ -24,6 +24,7 @@ import com.fileguard.app.R;
 import com.fileguard.app.activities.MainActivity;
 import com.fileguard.app.navigation.NavigationDestination;
 import com.fileguard.app.security.AppLockManager;
+import com.fileguard.app.security.IntrusionCaptureManager;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -113,7 +114,50 @@ public class MeFragment extends BaseFragment {
         autoLock.setText("Auto lock: " + autoLockLabel(lockManager.getAutoLockSeconds()));
         autoLock.setOnClickListener(v -> showAutoLockDialog(autoLock));
 
+        view.findViewById(R.id.btn_me_password_save).setOnClickListener(v -> openPasswordSaveWithAppLockCheck());
         view.findViewById(R.id.btn_me_recycle).setOnClickListener(v -> navigate(NavigationDestination.RECYCLE_BIN));
+    }
+
+    private void openPasswordSaveWithAppLockCheck() {
+        if (!hasCredential("password_hash")) {
+            Toast.makeText(requireContext(),
+                    "Please set an App Lock password first to protect Password Save.",
+                    Toast.LENGTH_LONG).show();
+            promptPassword("Set app lock password", lockManager::setPassword, this::promptAppLockForPasswordSave);
+            return;
+        }
+        promptAppLockForPasswordSave();
+    }
+
+    private void promptAppLockForPasswordSave() {
+        TextInputLayout layout = new TextInputLayout(requireContext());
+        layout.setHint("App lock password");
+        layout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        TextInputEditText input = new TextInputEditText(layout.getContext());
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        layout.addView(input);
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Verify App Lock Password")
+                .setMessage("Enter your App Lock password to open Password Save.")
+                .setView(layout)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Unlock", (d, w) -> {
+                    android.text.Editable editable = input.getText();
+                    char[] password = new char[editable != null ? editable.length() : 0];
+                    if (editable != null) {
+                        editable.getChars(0, editable.length(), password, 0);
+                    }
+                    if (lockManager.verifyPassword(password)) {
+                        IntrusionCaptureManager.reset(requireContext());
+                        navigate(NavigationDestination.SAVED_PASSWORDS);
+                    } else {
+                        Toast.makeText(requireContext(), "Incorrect password", Toast.LENGTH_SHORT).show();
+                        IntrusionCaptureManager.handleWrongPassword(requireContext(), "Password Save");
+                    }
+                    java.util.Arrays.fill(password, '\0');
+                })
+                .show();
     }
 
     private void updateCameraPermissionUi(boolean granted) {

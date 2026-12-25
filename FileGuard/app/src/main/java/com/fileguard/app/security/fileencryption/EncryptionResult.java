@@ -13,15 +13,25 @@ public class EncryptionResult {
     private final long encryptedSizeBytes;
     private final long durationMillis;
     private final String errorMessage;
+    private final boolean originalDeleted;
+    private final String originalDeleteError;
 
     public EncryptionResult(boolean success, Uri destinationUri, String destinationName,
                             long encryptedSizeBytes, long durationMillis, String errorMessage) {
+        this(success, destinationUri, destinationName, encryptedSizeBytes, durationMillis, errorMessage, false, "");
+    }
+
+    public EncryptionResult(boolean success, Uri destinationUri, String destinationName,
+                            long encryptedSizeBytes, long durationMillis, String errorMessage,
+                            boolean originalDeleted, String originalDeleteError) {
         this.success = success;
         this.destinationUri = destinationUri;
         this.destinationName = destinationName != null ? destinationName : "";
         this.encryptedSizeBytes = encryptedSizeBytes;
         this.durationMillis = durationMillis;
         this.errorMessage = errorMessage != null ? errorMessage : "";
+        this.originalDeleted = originalDeleted;
+        this.originalDeleteError = originalDeleteError != null ? originalDeleteError : "";
     }
 
     public boolean isSuccess() {
@@ -46,5 +56,13 @@ public class EncryptionResult {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public boolean isOriginalDeleted() {
+        return originalDeleted;
+    }
+
+    public String getOriginalDeleteError() {
+        return originalDeleteError;
     }
 }

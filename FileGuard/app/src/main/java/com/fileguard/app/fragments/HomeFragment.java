@@ -18,6 +18,7 @@ import com.fileguard.app.activities.MainActivity;
 import com.fileguard.app.database.DatabaseHelper;
 import com.fileguard.app.models.DashboardData;
 import com.fileguard.app.navigation.NavigationDestination;
+import com.fileguard.app.security.IntrusionCaptureManager;
 import com.fileguard.app.storage.StorageHistoryRepository;
 import com.fileguard.app.storage.StorageStatsHelper;
 import com.fileguard.app.ui.StorageAnalyticsLineChart;
@@ -56,6 +57,8 @@ public class HomeFragment extends BaseFragment {
     private TextView tvCategoryImages;
     private TextView tvCategoryAudio;
     private TextView tvCategoryOther;
+    private ImageButton btnNotifications;
+    private TextView tvNotificationsBadge;
 
     @Nullable
     @Override
@@ -69,6 +72,13 @@ public class HomeFragment extends BaseFragment {
 
         initViews(view);
         setupListeners(view);
+        updateNotificationBadge();
+
+        getParentFragmentManager().setFragmentResultListener(
+                NotificationsBottomSheet.RESULT_NOTIFICATIONS_UPDATED,
+                getViewLifecycleOwner(),
+                (key, bundle) -> updateNotificationBadge()
+        );
 
         viewModel = new ViewModelProvider(this).get(DashboardViewModel.class);
         observeViewModel();
@@ -77,8 +87,28 @@ public class HomeFragment extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
+        updateNotificationBadge();
         if (viewModel != null) {
             viewModel.loadDashboardData();
+        }
+    }
+
+    private void updateNotificationBadge() {
+        if (getContext() == null) return;
+        int count = IntrusionCaptureManager.getNotificationCount(getContext());
+        if (tvNotificationsBadge != null) {
+            if (count > 0) {
+                tvNotificationsBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+                tvNotificationsBadge.setVisibility(View.VISIBLE);
+            } else {
+                tvNotificationsBadge.setVisibility(View.GONE);
+            }
+        }
+        if (btnNotifications != null) {
+            String desc = count > 0
+                    ? getString(R.string.cd_notifications) + ", " + count
+                    : getString(R.string.cd_notifications);
+            btnNotifications.setContentDescription(desc);
         }
     }
 
@@ -99,10 +129,11 @@ public class HomeFragment extends BaseFragment {
         tvCategoryImages = view.findViewById(R.id.tv_category_images);
         tvCategoryAudio = view.findViewById(R.id.tv_category_audio);
         tvCategoryOther = view.findViewById(R.id.tv_category_other);
+        btnNotifications = view.findViewById(R.id.btn_notifications);
+        tvNotificationsBadge = view.findViewById(R.id.tv_notifications_badge);
     }
 
     private void setupListeners(View view) {
-        ImageButton btnNotifications = view.findViewById(R.id.btn_notifications);
         ImageButton btnSettings = view.findViewById(R.id.btn_settings);
 
         if (btnNotifications != null) {

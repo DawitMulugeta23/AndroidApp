@@ -28,7 +28,10 @@ import java.util.Locale;
  */
 public class NotificationsBottomSheet extends BottomSheetDialogFragment {
 
+    public static final String RESULT_NOTIFICATIONS_UPDATED = "req_notifications_updated";
+
     private View cardIntrusion;
+    private TextView tvIntrusionTitle;
     private ImageView ivCapturedPhoto;
     private TextView tvAttemptedFile;
     private TextView tvIntrusionTime;
@@ -46,6 +49,7 @@ public class NotificationsBottomSheet extends BottomSheetDialogFragment {
         super.onViewCreated(view, savedInstanceState);
 
         cardIntrusion = view.findViewById(R.id.card_intrusion_alert);
+        tvIntrusionTitle = view.findViewById(R.id.tv_intrusion_title);
         ivCapturedPhoto = view.findViewById(R.id.iv_captured_photo);
         tvAttemptedFile = view.findViewById(R.id.tv_attempted_file_name);
         tvIntrusionTime = view.findViewById(R.id.tv_intrusion_time);
@@ -58,6 +62,7 @@ public class NotificationsBottomSheet extends BottomSheetDialogFragment {
             btnRemoveNotification.setOnClickListener(v -> {
                 if (getContext() != null) {
                     IntrusionCaptureManager.clearLatestCapture(requireContext());
+                    getParentFragmentManager().setFragmentResult(RESULT_NOTIFICATIONS_UPDATED, Bundle.EMPTY);
                     Toast.makeText(requireContext(), "Notification and captured photo removed", Toast.LENGTH_SHORT).show();
                     loadLatestIntrusionPhoto();
                 }
@@ -67,24 +72,44 @@ public class NotificationsBottomSheet extends BottomSheetDialogFragment {
 
     private void loadLatestIntrusionPhoto() {
         if (getContext() == null) return;
+        int alertCount = IntrusionCaptureManager.getNotificationCount(requireContext());
         File photoFile = IntrusionCaptureManager.getLatestCaptureFile(requireContext());
-        if (photoFile != null && photoFile.exists() && photoFile.length() > 0) {
-            Bitmap bitmap = BitmapFactory.decodeFile(photoFile.getAbsolutePath());
-            if (bitmap != null) {
-                if (ivCapturedPhoto != null) ivCapturedPhoto.setImageBitmap(bitmap);
-                String fileName = IntrusionCaptureManager.getLatestAttemptedFile(requireContext());
-                if (tvAttemptedFile != null) {
-                    tvAttemptedFile.setText("Target File: " + fileName);
-                }
-                if (tvIntrusionTime != null) {
-                    String timeStr = new SimpleDateFormat("MMM dd, yyyy - hh:mm a", Locale.getDefault())
-                            .format(new Date(photoFile.lastModified()));
-                    tvIntrusionTime.setText("Captured on: " + timeStr);
-                }
-                if (cardIntrusion != null) cardIntrusion.setVisibility(View.VISIBLE);
-                if (emptyState != null) emptyState.setVisibility(View.GONE);
-                return;
+        Bitmap bitmap = (photoFile != null && photoFile.exists() && photoFile.length() > 0)
+                ? BitmapFactory.decodeFile(photoFile.getAbsolutePath())
+                : null;
+
+        if (bitmap != null || alertCount > 0) {
+            String fileName = IntrusionCaptureManager.getLatestAttemptedFile(requireContext());
+            long timestamp = IntrusionCaptureManager.getLatestIntrusionTime(requireContext());
+            String countLabel = alertCount > 1 ? " • " + alertCount + " alerts" : "";
+
+            if (tvIntrusionTitle != null) {
+                tvIntrusionTitle.setText(bitmap != null ? "Intruder Photo Captured" : "Wrong Password Alert");
             }
+            if (tvAttemptedFile != null) {
+                tvAttemptedFile.setText("Target File: " + fileName);
+            }
+            if (tvIntrusionTime != null) {
+                String timePrefix = bitmap != null ? "Captured on: " : "Detected on: ";
+                if (timestamp > 0L) {
+                    String timeStr = new SimpleDateFormat("MMM dd, yyyy - hh:mm a", Locale.getDefault())
+                            .format(new Date(timestamp));
+                    tvIntrusionTime.setText(timePrefix + timeStr + countLabel);
+                } else {
+                    tvIntrusionTime.setText("Triggered by failed password attempts" + countLabel);
+                }
+            }
+            if (ivCapturedPhoto != null) {
+                if (bitmap != null) {
+                    ivCapturedPhoto.setImageBitmap(bitmap);
+                    ivCapturedPhoto.setVisibility(View.VISIBLE);
+                } else {
+                    ivCapturedPhoto.setVisibility(View.GONE);
+                }
+            }
+            if (cardIntrusion != null) cardIntrusion.setVisibility(View.VISIBLE);
+            if (emptyState != null) emptyState.setVisibility(View.GONE);
+            return;
         }
         if (cardIntrusion != null) cardIntrusion.setVisibility(View.GONE);
         if (emptyState != null) emptyState.setVisibility(View.VISIBLE);

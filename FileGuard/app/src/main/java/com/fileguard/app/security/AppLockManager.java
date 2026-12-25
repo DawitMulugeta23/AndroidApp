@@ -17,6 +17,7 @@ public final class AppLockManager {
     private static final String PROFILE_URI = "profile_uri";
     private static final String LAST_UNLOCKED_AT = "last_unlocked_at";
     private static final String LAST_BACKGROUNDED_AT = "last_backgrounded_at";
+    private static final String FORCE_LOCKED = "force_locked";
 
     private final SharedPreferences prefs;
 
@@ -35,15 +36,27 @@ public final class AppLockManager {
     public void setProfileUri(String uri) { prefs.edit().putString(PROFILE_URI, uri).apply(); }
     public void markUnlocked() {
         unlockedInCurrentProcess = true;
-        prefs.edit().putLong(LAST_UNLOCKED_AT, System.currentTimeMillis()).apply();
+        prefs.edit()
+                .putBoolean(FORCE_LOCKED, false)
+                .putLong(LAST_UNLOCKED_AT, System.currentTimeMillis())
+                .apply();
     }
     public void markBackgrounded() {
         unlockedInCurrentProcess = false;
         prefs.edit().putLong(LAST_BACKGROUNDED_AT, System.currentTimeMillis()).apply();
     }
 
+    public void markLockedImmediately() {
+        unlockedInCurrentProcess = false;
+        prefs.edit()
+                .putBoolean(FORCE_LOCKED, true)
+                .putLong(LAST_BACKGROUNDED_AT, 0L)
+                .apply();
+    }
+
     public boolean shouldLockOnResume() {
         if (!isEnabled()) return false;
+        if (prefs.getBoolean(FORCE_LOCKED, false)) return true;
         if (unlockedInCurrentProcess) return false;
         long backgroundedAt = prefs.getLong(LAST_BACKGROUNDED_AT, 0);
         if (backgroundedAt == 0) return true;

@@ -1,6 +1,7 @@
 package com.fileguard.app.security.fileencryption;
 
 import android.content.Context;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.DocumentsContract;
@@ -9,6 +10,7 @@ import android.webkit.MimeTypeMap;
 import androidx.documentfile.provider.DocumentFile;
 
 import com.fileguard.app.database.DatabaseHelper;
+import com.fileguard.app.services.FileOperationService;
 import com.fileguard.app.utils.AppLogger;
 import com.fileguard.app.utils.PermissionManager;
 
@@ -26,7 +28,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * Preserves the existing FileCryptoEngine, Argon2id key derivation, and .fgenc binary format.
  * Uses temporary staging so failed or cancelled operations never leave corrupt outputs
- * or overwrite existing files, and never deletes the original source file.
+ * or overwrite existing files. Optionally deletes the original source file strictly AFTER
+ * the encrypted .fgenc output is completely written and verified at its destination.
  */
 public class FileEncryptionManager {
 
@@ -36,11 +39,19 @@ public class FileEncryptionManager {
     public static EncryptionResult encryptFile(Context context, Uri sourceUri, Uri destinationFolderUri,
                                                String customOutputName, char[] password,
                                                AtomicBoolean cancelFlag, FileCryptoEngine.ProgressListener listener) {
-        return encryptFile(context, sourceUri, destinationFolderUri, customOutputName, false, password, cancelFlag, listener);
+        return encryptFile(context, sourceUri, destinationFolderUri, customOutputName, false, false, password, cancelFlag, listener);
     }
 
     public static EncryptionResult encryptFile(Context context, Uri sourceUri, Uri destinationFolderUri,
                                                String customOutputName, boolean overwriteExisting,
+                                               char[] password, AtomicBoolean cancelFlag,
+                                               FileCryptoEngine.ProgressListener listener) {
+        return encryptFile(context, sourceUri, destinationFolderUri, customOutputName, overwriteExisting, false, password, cancelFlag, listener);
+    }
+
+    public static EncryptionResult encryptFile(Context context, Uri sourceUri, Uri destinationFolderUri,
+                                               String customOutputName, boolean overwriteExisting,
+                                               boolean deleteOriginalAfterSuccess,
                                                char[] password, AtomicBoolean cancelFlag,
                                                FileCryptoEngine.ProgressListener listener) {
         long startTime = System.currentTimeMillis();
@@ -164,8 +175,23 @@ public class FileEncryptionManager {
                 cleanFile(tempStagingFile);
 
                 Uri targetUri = Uri.fromFile(targetFile);
+                boolean originalDeleted = false;
+                String deleteError = "";
+                if (deleteOriginalAfterSuccess) {
+                    if (!targetFile.exists() || !targetFile.isFile() || targetFile.length() != encryptedBytes || encryptedBytes <= 0) {
+                        deleteError = "Encrypted file verification failed; original was kept.";
+                    } else if (isSameFileReference(sourceUri, targetUri)) {
+                        deleteError = "Source and destination refer to the same file; original was kept.";
+                    } else {
+                        originalDeleted = deleteOriginalSource(context, sourceUri);
+                        if (!originalDeleted) {
+                            deleteError = "Permission denied or unable to delete original file.";
+                        }
+                    }
+                }
+                notifyMediaScanner(context, sourceUri, targetUri);
                 logSafeWithUri(repository, sourceName, targetFileName, "ENCRYPT", encryptedBytes, "SUCCESS", startTime, null, targetUri.toString());
-                return new EncryptionResult(true, targetUri, targetFileName, encryptedBytes, System.currentTimeMillis() - startTime, null);
+                return new EncryptionResult(true, targetUri, targetFileName, encryptedBytes, System.currentTimeMillis() - startTime, null, originalDeleted, deleteError);
             } else {
                 Uri resolvedDirUri = resolveTreeDirectoryUri(context, destinationFolderUri);
                 DocumentFile destDir = resolvedDirUri != null ? DocumentFile.fromSingleUri(context, resolvedDirUri) : null;
@@ -222,8 +248,21 @@ public class FileEncryptionManager {
                 createdSafFile = null;
                 cleanFile(tempStagingFile);
 
+                boolean originalDeleted = false;
+                String deleteError = "";
+                if (deleteOriginalAfterSuccess) {
+                    if (isSameFileReference(sourceUri, finalUri)) {
+                        deleteError = "Source and destination refer to the same file; original was kept.";
+                    } else {
+                        originalDeleted = deleteOriginalSource(context, sourceUri);
+                        if (!originalDeleted) {
+                            deleteError = "Permission denied or unable to delete original file.";
+                        }
+                    }
+                }
+                notifyMediaScanner(context, sourceUri, finalUri);
                 logSafeWithUri(repository, sourceName, finalName, "ENCRYPT", encryptedBytes, "SUCCESS", startTime, null, finalUri.toString());
-                return new EncryptionResult(true, finalUri, finalName, encryptedBytes, System.currentTimeMillis() - startTime, null);
+                return new EncryptionResult(true, finalUri, finalName, encryptedBytes, System.currentTimeMillis() - startTime, null, originalDeleted, deleteError);
             }
         } catch (OutOfMemoryError oom) {
             cleanFile(tempStagingFile);
@@ -412,6 +451,50 @@ public class FileEncryptionManager {
             }
         }
         return partFile.renameTo(targetFile);
+    }
+
+    static boolean isSameFileReference(Uri sourceUri, Uri destUri) {
+        if (sourceUri == null || destUri == null) return false;
+        if (sourceUri.toString().equals(destUri.toString())) return true;
+        if (isFileUri(sourceUri) && isFileUri(destUri)) {
+            try {
+                File src = new File(sourceUri.getPath());
+                File dst = new File(destUri.getPath());
+                return src.getCanonicalPath().equals(dst.getCanonicalPath());
+            } catch (Exception ignored) {
+                return new File(sourceUri.getPath()).getAbsolutePath()
+                        .equals(new File(destUri.getPath()).getAbsolutePath());
+            }
+        }
+        return false;
+    }
+
+    static boolean deleteOriginalSource(Context context, Uri sourceUri) {
+        if (sourceUri == null) return false;
+        try {
+            if (isFileUri(sourceUri)) {
+                File sourceFile = new File(sourceUri.getPath());
+                if (!sourceFile.exists()) return true;
+                return sourceFile.delete() || !sourceFile.exists();
+            }
+            return FileOperationService.deleteFile(context, sourceUri);
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Unable to delete original source file after encryption: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private static void notifyMediaScanner(Context context, Uri sourceUri, Uri destUri) {
+        if (context == null) return;
+        try {
+            java.util.List<String> paths = new java.util.ArrayList<>(2);
+            if (isFileUri(sourceUri)) paths.add(sourceUri.getPath());
+            if (isFileUri(destUri)) paths.add(destUri.getPath());
+            if (!paths.isEmpty()) {
+                MediaScannerConnection.scanFile(context, paths.toArray(new String[0]), null, null);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     static void cleanFile(File file) {

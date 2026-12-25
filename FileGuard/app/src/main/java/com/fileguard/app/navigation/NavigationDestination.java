@@ -9,6 +9,7 @@ public enum NavigationDestination {
     DUPLICATES,
     SECURITY,
     ME,
+    SAVED_PASSWORDS,
     PASSWORD_HOUSE,
     STORAGE_ANALYZER,
     STORAGE_ANALYTICS,

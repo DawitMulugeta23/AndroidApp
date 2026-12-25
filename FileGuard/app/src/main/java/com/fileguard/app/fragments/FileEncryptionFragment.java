@@ -638,13 +638,20 @@ public class FileEncryptionFragment extends BaseFragment {
             viewModel.loadHistory();
 
             if (result.isSuccess()) {
+                if (result.isOriginalDeleted()) {
+                    viewModel.clearSelectedSources();
+                }
                 String path = result.getDestinationUri() != null && result.getDestinationUri().getPath() != null
                         ? result.getDestinationUri().getPath()
                         : result.getDestinationName();
+                String originalNote = result.isOriginalDeleted()
+                        ? "\n\nOriginal source file was deleted."
+                        : "\n\nNote: Original source file could not be deleted"
+                        + (result.getOriginalDeleteError().isEmpty() ? "." : " (" + result.getOriginalDeleteError() + ").");
                 showResultDialog("Encryption Successful",
                         "Encrypted file saved as:\n" + result.getDestinationName()
                                 + "\n\nLocation:\n" + path
-                                + "\n\nOriginal source file was preserved.",
+                                + originalNote,
                         true);
             } else {
                 boolean cancelled = result.getErrorMessage().toLowerCase().contains("cancel");
@@ -698,6 +705,9 @@ public class FileEncryptionFragment extends BaseFragment {
             } else {
                 title = isEncrypt ? "Encryption Failed" : "Decryption Failed";
                 iconSuccess = false;
+            }
+            if (isEncrypt && !batch.isCancelled() && batch.getSuccessCount() > 0 && batch.getFailedCount() == 0) {
+                viewModel.clearSelectedSources();
             }
             showResultDialog(title, batch.getSummaryMessage(), iconSuccess);
         });
@@ -883,8 +893,9 @@ public class FileEncryptionFragment extends BaseFragment {
             try {
                 String restorePath = item.originalPath;
                 if (restorePath == null || restorePath.isEmpty()) restorePath = item.path;
+                File restoredFile = null;
                 if (!item.quarantinePath.isEmpty()) {
-                    new PhysicalVaultManager(requireContext()).restore(
+                    restoredFile = new PhysicalVaultManager(requireContext()).restoreInPlace(
                             new java.io.File(item.quarantinePath),
                             new java.io.File(restorePath), password,
                             (progress, stage, detail) -> requireActivity().runOnUiThread(() -> {
@@ -895,14 +906,15 @@ public class FileEncryptionFragment extends BaseFragment {
                                 bar.setProgress(progress);
                             }));
                 }
-                lockedItemsStore.remove(item.uri, restorePath);
+                lockedItemsStore.remove(item.uri, item.path);
+                final String restoredName = restoredFile != null ? restoredFile.getName() : item.name;
                 requireActivity().runOnUiThread(() -> {
                     percent.setText("100%");
                     bar.setProgress(100);
                     phase.setText("Complete");
-                    message.setText(item.name + " decrypted and restored");
+                    message.setText(restoredName + " decrypted and restored");
                     progressDialog.dismiss();
-                    Toast.makeText(requireContext(), item.name + " unlocked", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(requireContext(), restoredName + " unlocked", Toast.LENGTH_SHORT).show();
                     renderVaultItems();
                 });
             } catch (Exception e) {
@@ -1261,6 +1273,10 @@ public class FileEncryptionFragment extends BaseFragment {
                 if (parent != null && parent.isDirectory()) return parent;
             }
         }
+        if (source.getLocation() != null && source.getLocation().startsWith("/")) {
+            File loc = new File(source.getLocation());
+            if (loc.isDirectory()) return loc;
+        }
         return null;
     }
 
@@ -1322,7 +1338,9 @@ public class FileEncryptionFragment extends BaseFragment {
 
         String message = "Selected files: " + count
                 + "\n\nDestination folder:\n" + displayDest
-                + "\n\nExisting output names will be renamed safely. Original files will be preserved.";
+                + (isEncrypt
+                ? "\n\nExisting output names will be renamed safely. Encrypted .fgenc files will be saved here and original source files will be deleted after encryption succeeds."
+                : "\n\nExisting output names will be renamed safely. Original files will be preserved.");
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(getContext())
                 .setTitle(isEncrypt ? "Confirm Batch Encryption" : "Confirm Batch Decryption")
@@ -1368,7 +1386,9 @@ public class FileEncryptionFragment extends BaseFragment {
         String message = "Source file:\n" + srcName
                 + "\n\nDestination folder:\n" + displayDest
                 + "\n\nOutput filename:\n" + outputFilename
-                + "\n\nThe original source file will be preserved.";
+                + (isEncrypt
+                ? "\n\nThe original source file will be deleted after the .fgenc file is saved."
+                : "\n\nThe original source file will be preserved.");
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(getContext())
                 .setTitle(isEncrypt ? "Confirm Encryption" : "Confirm Decryption")

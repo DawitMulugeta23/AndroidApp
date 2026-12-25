@@ -44,6 +44,7 @@
             android:padding="@dimen/spacing_normal">
 
             <TextView
+                android:id="@+id/tv_intrusion_title"
                 style="@style/TextAppearance.FileGuard.CardHeading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
